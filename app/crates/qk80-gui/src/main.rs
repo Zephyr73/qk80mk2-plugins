@@ -197,6 +197,7 @@ fn open_main_window() -> (window::Id, Task<Message>) {
     let settings = window::Settings {
         size: iced::Size::new(820.0, 540.0),
         min_size: Some(iced::Size::new(680.0, 440.0)),
+        position: window::Position::Centered,
         exit_on_close_request: false,
         icon: load_window_icon(),
         ..window::Settings::default()
