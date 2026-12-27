@@ -1,5 +1,7 @@
 //! High-level 320x172 live display stream with dirty-rect diffing and raw/LZO1X selection.
 
+use std::time::{Duration, Instant};
+
 use serde::{Deserialize, Serialize};
 
 use crate::lzo1x::lzo1x_compress;
@@ -16,6 +18,8 @@ const ROW_BYTES: usize = LCD_WIDTH_USIZE * 2;
 pub struct StreamStats {
     pub frames_pushed: u64,
     pub frames_skipped: u64,
+    #[serde(default)]
+    pub keyframes: u64,
     pub lzo_frames: u64,
     pub raw_frames: u64,
     pub heartbeats: u64,
@@ -114,8 +118,11 @@ fn extract_rect(fb: &[u8], x: u16, y: u16, w: u16, h: u16) -> Vec<u8> {
 pub struct LiveCanvas<T: LiveTransport> {
     pub transport: T,
     pub prefer_lzo: bool,
+    pub keyframe_interval: Option<Duration>,
+    pub full_rect_threshold: f32,
     pub stats: StreamStats,
     prev_fb: Option<Vec<u8>>,
+    last_full_t: Option<Instant>,
     seq: u8,
 }
 
@@ -124,14 +131,18 @@ impl<T: LiveTransport> LiveCanvas<T> {
         Self {
             transport,
             prefer_lzo: true,
+            keyframe_interval: Some(Duration::from_secs(5)),
+            full_rect_threshold: 0.35,
             stats: StreamStats::default(),
             prev_fb: None,
+            last_full_t: None,
             seq: 0,
         }
     }
 
     pub fn reset_cache(&mut self) {
         self.prev_fb = None;
+        self.last_full_t = None;
     }
 
     fn next_seq(&mut self) -> u8 {
@@ -146,11 +157,26 @@ impl<T: LiveTransport> LiveCanvas<T> {
         force_full: bool,
     ) -> Result<Option<PushInfo>, TransportError> {
         let curr_fb = rgb24_to_rgb565_le(rgb);
+        let keyframe_due = self
+            .keyframe_interval
+            .zip(self.last_full_t)
+            .map(|(iv, t)| t.elapsed() >= iv)
+            .unwrap_or(false);
         let rect = match &self.prev_fb {
             None => (0, 0, LCD_WIDTH, LCD_HEIGHT),
-            Some(_) if force_full => (0, 0, LCD_WIDTH, LCD_HEIGHT),
+            Some(_) if force_full || keyframe_due => (0, 0, LCD_WIDTH, LCD_HEIGHT),
             Some(prev) => match compute_dirty_rect(prev, &curr_fb) {
-                Some(r) => r,
+                Some(r) => {
+                    let threshold_px = ((LCD_WIDTH_USIZE * LCD_HEIGHT_USIZE) as f32
+                        * self.full_rect_threshold) as usize;
+                    if self.full_rect_threshold > 0.0
+                        && (r.2 as usize) * (r.3 as usize) >= threshold_px
+                    {
+                        (0, 0, LCD_WIDTH, LCD_HEIGHT)
+                    } else {
+                        r
+                    }
+                }
                 None => {
                     self.stats.frames_skipped += 1;
                     return Ok(None);
@@ -205,6 +231,10 @@ impl<T: LiveTransport> LiveCanvas<T> {
         self.transport.send_iamt(&inner, hdr_u16)?;
 
         self.prev_fb = Some(curr_fb);
+        if (x, y, w, h) == (0, 0, LCD_WIDTH, LCD_HEIGHT) {
+            self.last_full_t = Some(Instant::now());
+            self.stats.keyframes += 1;
+        }
         self.stats.frames_pushed += 1;
         self.stats.raw_rect_bytes_total += raw_len as u64;
         self.stats.wire_bytes_total += inner.len() as u64;
@@ -256,6 +286,7 @@ impl<T: LiveTransport> LiveCanvas<T> {
         let inner = build_inner_packet(0, 0, 0, 0, OP_DISCONNECT, seq, &[]);
         self.transport.send_iamt(&inner, 0)?;
         self.prev_fb = None;
+        self.last_full_t = None;
         self.stats.disconnects += 1;
         self.stats.wire_bytes_total += inner.len() as u64;
         Ok(())
@@ -317,5 +348,59 @@ mod tests {
             body.extend_from_slice(&inner[12..]);
             assert_eq!(crc_rx, crc16_ccitt_false(&body));
         }
+    }
+
+    #[test]
+    fn keyframe_interval_refreshes_static_frame() {
+        let mock = MockTransport { sent: Vec::new() };
+        let mut canvas = LiveCanvas::new(mock);
+        canvas.keyframe_interval = Some(Duration::from_millis(40));
+
+        let frame = vec![10u8; FRAME_RGB24_BYTES];
+        let p1 = canvas.push_rgb24(&frame, false).unwrap().unwrap();
+        assert_eq!(p1.rect, (0, 0, LCD_WIDTH, LCD_HEIGHT));
+        assert!(canvas.push_rgb24(&frame, false).unwrap().is_none());
+
+        std::thread::sleep(Duration::from_millis(55));
+        let p_kf = canvas.push_rgb24(&frame, false).unwrap().unwrap();
+        assert_eq!(p_kf.rect, (0, 0, LCD_WIDTH, LCD_HEIGHT));
+        assert_eq!(canvas.stats.keyframes, 2);
+    }
+
+    #[test]
+    fn full_rect_threshold_and_reset_cache() {
+        let mock = MockTransport { sent: Vec::new() };
+        let mut canvas = LiveCanvas::new(mock);
+        canvas.keyframe_interval = None;
+        canvas.full_rect_threshold = 0.35;
+
+        let base = vec![10u8; FRAME_RGB24_BYTES];
+        let mut small = base.clone();
+        for dy in 0..4 {
+            for dx in 0..5 {
+                let idx = ((10 + dy) * LCD_WIDTH_USIZE + (10 + dx)) * 3;
+                small[idx] = 240;
+            }
+        }
+        let mut large = base.clone();
+        for dy in 20..140 {
+            for dx in 0..240 {
+                let idx = (dy * LCD_WIDTH_USIZE + dx) * 3;
+                large[idx + 2] = 255;
+            }
+        }
+
+        let p0 = canvas.push_rgb24(&base, false).unwrap().unwrap();
+        let p_small = canvas.push_rgb24(&small, false).unwrap().unwrap();
+        let p_large = canvas.push_rgb24(&large, false).unwrap().unwrap();
+        assert!(canvas.push_rgb24(&large, false).unwrap().is_none());
+        canvas.reset_cache();
+        let p_reset = canvas.push_rgb24(&large, false).unwrap().unwrap();
+
+        assert_eq!(p0.rect, (0, 0, LCD_WIDTH, LCD_HEIGHT));
+        assert_eq!(p_small.rect, (10, 10, 5, 4));
+        assert_eq!(p_large.rect, (0, 0, LCD_WIDTH, LCD_HEIGHT));
+        assert_eq!(p_reset.rect, (0, 0, LCD_WIDTH, LCD_HEIGHT));
+        assert_eq!(canvas.stats.keyframes, 3);
     }
 }

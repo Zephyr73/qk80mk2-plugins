@@ -6,10 +6,11 @@ import json
 import struct
 import subprocess
 import sys
+import time
 from pathlib import Path
 
 import pytest
-from PIL import Image, ImageChops
+from PIL import Image, ImageChops, ImageDraw
 
 ROOT = Path(__file__).resolve().parent.parent
 SDK_DIR = ROOT / "sdk" / "python"
@@ -180,7 +181,7 @@ def test_music_exposes_only_theme_config() -> None:
     assert schema[0]["key"] == "theme"
     assert schema[0]["type"] == "select"
     option_values = [o["value"] for o in schema[0]["options"]]
-    assert option_values == ["obsidian", "midnight", "emerald", "amber"]
+    assert option_values == ["obsidian", "blue", "white", "silver", "pink", "tea"]
 
 
 def test_starter_template_manifest_valid() -> None:
@@ -237,7 +238,7 @@ def test_music_themes_are_distinct_and_support_multilingual_marquee() -> None:
     track_cls = music_mod.TrackInfo
 
     frames: dict[str, Image.Image] = {}
-    for theme in ("obsidian", "midnight", "emerald", "amber"):
+    for theme in ("obsidian", "blue", "white", "silver", "pink", "tea"):
         plugin = create_plugin("music", config={"theme": theme}, use_smtc=False)
         img = plugin.render_preview(0.0)
         assert img is not None
@@ -252,7 +253,7 @@ def test_music_themes_are_distinct_and_support_multilingual_marquee() -> None:
                 f"Themes {a} and {b} rendered identically"
             )
 
-    plugin = create_plugin("music", config={"theme": "midnight"}, use_smtc=False)
+    plugin = create_plugin("music", config={"theme": "blue"}, use_smtc=False)
     multilingual = track_cls(
         title="【official】カーニバル／otetsu feat.GUMI — 한국어 中文 Кириллица",
         artist="café naïve résumé • テストアーティスト名",
@@ -472,3 +473,43 @@ def test_cdc_iamt_framing_and_live_canvas_lifecycle() -> None:
         assert op == expected_op
         crc_calc = crc16_ccitt_false(inner[:10] + inner[12:])
         assert crc_rx == crc_calc
+
+
+def test_live_canvas_keyframe_interval_refreshes_static_frame() -> None:
+    fake = FakeMasterSerial(flow=True)
+    img = Image.new("RGB", (LCD_WIDTH, LCD_HEIGHT), (10, 11, 13))
+    with CDCTransport(ser=fake) as transport:
+        with LiveCanvas(transport, keyframe_interval_s=0.05, auto_disconnect=False) as canvas:
+            r1 = canvas.push(img)
+            r_skip = canvas.push(img)
+            time.sleep(0.06)
+            r_kf = canvas.push(img)
+            assert r1 is not None and r1["rect"] == (0, 0, LCD_WIDTH, LCD_HEIGHT)
+            assert r_skip is None
+            assert r_kf is not None and r_kf["rect"] == (0, 0, LCD_WIDTH, LCD_HEIGHT)
+            assert canvas.stats.keyframes == 2
+
+
+def test_live_canvas_full_rect_threshold_and_invalidate() -> None:
+    fake = FakeMasterSerial(flow=True)
+    base = Image.new("RGB", (LCD_WIDTH, LCD_HEIGHT), (10, 11, 13))
+    small = base.copy()
+    ImageDraw.Draw(small).rectangle((10, 10, 29, 29), fill=(255, 80, 80))  # 20x20 = 0.7%
+    large = base.copy()
+    ImageDraw.Draw(large).rectangle((0, 20, 240, 140), fill=(80, 180, 255))  # > 35%
+
+    with CDCTransport(ser=fake) as transport:
+        with LiveCanvas(transport, keyframe_interval_s=0.0, full_rect_threshold=0.35, auto_disconnect=False) as canvas:
+            r0 = canvas.push(base)
+            r_small = canvas.push(small)
+            r_large = canvas.push(large)
+            r_skip = canvas.push(large)
+            canvas.invalidate()
+            r_inv = canvas.push(large)
+
+            assert r0 is not None and r0["rect"] == (0, 0, LCD_WIDTH, LCD_HEIGHT)
+            assert r_small is not None and r_small["rect"] == (10, 10, 20, 20)
+            assert r_large is not None and r_large["rect"] == (0, 0, LCD_WIDTH, LCD_HEIGHT)
+            assert r_skip is None
+            assert r_inv is not None and r_inv["rect"] == (0, 0, LCD_WIDTH, LCD_HEIGHT)
+            assert canvas.stats.keyframes == 3
