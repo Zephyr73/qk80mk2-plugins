@@ -21,7 +21,13 @@ A lightweight, portable native host app (`qk80-app` + `qk80` CLI), Python plugin
 | Plugin | Default FPS | Config | Description |
 |---|---:|---|---|
 | `hello` | `4.0` | — | Minimal starter clock with animated pulse bar ([plugins/hello](plugins/hello)) |
-| `music` | `4.0` | `theme` (`obsidian`, `midnight`, `emerald`, `amber`) | Now-playing card with 108×108 album art, glowing dotted progress bar, multilingual `FontChain`, carousel marquee & Windows SMTC ([plugins/music](plugins/music)) |
+| `music` | `4.0` | `theme` | Now-playing card with 108×108 album art, glowing dotted progress bar, multilingual `FontChain`, carousel marquee, 10s skip grace buffer & Windows SMTC ([plugins/music](plugins/music)) |
+| `steam` | `1.0` | `theme` | Active Steam game, cover art, AppID & live session playtime ([plugins/steam](plugins/steam)) |
+| `weather` | `0.5` | `city`, `units`, `theme` | Current temp, vector weather icon & 9-hour forecast via keyless Open-Meteo ([plugins/weather](plugins/weather)) |
+| `volume` | `8.0` | `theme`, `auto_hide` | Windows master volume, per-app sessions & live segmented VU meters ([plugins/volume](plugins/volume)) |
+| `ticker` | `1.0` | `symbols`, `cycle_seconds` | Rotating stock & crypto ticker with intraday sparklines ([plugins/ticker](plugins/ticker)) |
+| `pet` | `6.0` | `pet_name`, `theme`, `sleep_at_night` | Pixel-art Tamagotchi pet with bounce/blink animations, night sleep cycle & persistent age ([plugins/pet](plugins/pet)) |
+| `telemetry` | `1.0` | `theme`, `temp_unit` | Live CPU sparkline, NVIDIA GPU temp/VRAM (or Disk) & RAM usage ([plugins/telemetry](plugins/telemetry)) |
 
 ---
 

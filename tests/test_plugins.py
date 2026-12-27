@@ -97,8 +97,8 @@ class FakeMasterSerial:
 
 
 def test_dynamic_discovery_and_manifests() -> None:
-    assert "hello" in PLUGINS
-    assert "music" in PLUGINS
+    expected = {"hello", "music", "pet", "steam", "telemetry", "ticker", "volume", "weather"}
+    assert expected.issubset(set(PLUGINS))
     for name in sorted(PLUGINS):
         manifest = MANIFESTS[name]
         validate_manifest(manifest)
@@ -115,6 +115,63 @@ def test_dynamic_discovery_and_manifests() -> None:
         assert preview_path.is_file(), f"Missing preview.png for {name}"
         with Image.open(preview_path) as pim:
             assert pim.size == (LCD_WIDTH, LCD_HEIGHT)
+
+
+def test_new_plugins_render_previews_and_configs(monkeypatch) -> None:
+    # Steam: preview works offline, idle returns None, grace buffer holds on transient drop
+    steam = create_plugin("steam", config={"theme": "midnight"})
+    sf = steam.render_preview(0.5)
+    assert sf is not None and sf.size == (LCD_WIDTH, LCD_HEIGHT) and sf.mode == "RGB"
+    steam_mod = sys.modules[PLUGINS["steam"].__module__]
+    fake_now = [50.0]
+    monkeypatch.setattr(steam_mod.time, "monotonic", lambda: fake_now[0])
+    monkeypatch.setattr(steam, "_ensure_cover_async", lambda _app_id: None)
+    monkeypatch.setattr(steam, "_poll_steam", lambda: (0, None))
+    assert steam.render(0.0) is None
+    monkeypatch.setattr(steam, "_poll_steam", lambda: (1091500, None))
+    assert steam.render(1.0) is not None
+    monkeypatch.setattr(steam, "_poll_steam", lambda: (0, None))
+    fake_now[0] = 53.0
+    assert steam.render(3.0) is not None
+    fake_now[0] = 62.9
+    assert steam.render(12.9) is not None
+    fake_now[0] = 63.0
+    assert steam.render(13.0) is None
+
+    # Weather: C vs F and theme produce distinct frames
+    w_c = create_plugin("weather", config={"city": "Tokyo", "units": "C", "theme": "midnight"}).render_preview(0.0)
+    w_f = create_plugin("weather", config={"city": "Tokyo", "units": "F", "theme": "amber"}).render_preview(0.0)
+    assert w_c is not None and w_f is not None
+    assert w_c.size == (LCD_WIDTH, LCD_HEIGHT) and w_c.mode == "RGB"
+    assert ImageChops.difference(w_c, w_f).getbbox() is not None
+
+    # Volume: renders crisp mixer preview and distinct theme
+    v_obs = create_plugin("volume", config={"theme": "obsidian"}).render_preview(0.4)
+    v_em = create_plugin("volume", config={"theme": "emerald"}).render_preview(0.4)
+    assert v_obs is not None and v_em is not None
+    assert v_obs.size == (LCD_WIDTH, LCD_HEIGHT) and v_obs.mode == "RGB"
+    assert ImageChops.difference(v_obs, v_em).getbbox() is not None
+
+    # Ticker: parses comma-separated symbols cleanly
+    tk = create_plugin("ticker", config={"symbols": "nvda, eth-usd, aapl", "cycle_seconds": 5})
+    assert tk.symbols == ["NVDA", "ETH-USD", "AAPL"]
+    tf = tk.render_preview(0.0)
+    assert tf is not None and tf.size == (LCD_WIDTH, LCD_HEIGHT) and tf.mode == "RGB"
+
+    # Pet: animates across frames
+    pet = create_plugin("pet", config={"pet_name": "MOCHI", "theme": "obsidian"})
+    p0 = pet.render_preview(0.0)
+    p1 = pet.render_preview(1.2)
+    assert p0 is not None and p1 is not None
+    assert p0.size == (LCD_WIDTH, LCD_HEIGHT) and p0.mode == "RGB"
+    assert ImageChops.difference(p0, p1).getbbox() is not None
+
+    # Telemetry: C vs F and theme produce distinct frames
+    t_c = create_plugin("telemetry", config={"theme": "obsidian", "temp_unit": "C"}).render_preview(0.0)
+    t_f = create_plugin("telemetry", config={"theme": "midnight", "temp_unit": "F"}).render_preview(0.0)
+    assert t_c is not None and t_f is not None
+    assert t_c.size == (LCD_WIDTH, LCD_HEIGHT) and t_c.mode == "RGB"
+    assert ImageChops.difference(t_c, t_f).getbbox() is not None
 
 
 def test_music_exposes_only_theme_config() -> None:

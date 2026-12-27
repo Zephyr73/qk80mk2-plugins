@@ -1,0 +1,59 @@
+{
+  "id": "volume",
+  "name": "Volume Mixer",
+  "version": "1.0.0",
+  "author": "Zephyr73",
+  "description": "Windows master volume, per-app sessions & live VU meters",
+  "runtime": "python",
+  "entry": "main.py",
+  "class": "VolumeMixerPlugin",
+  "default_fps": 8.0,
+  "standby_text": "Volume idle",
+  "standby_timeout_s": 10,
+  "dependencies": [
+    "pillow>=10.0.0"
+  ],
+  "platform_dependencies": {
+    "windows": [
+      "pycaw>=20240210",
+      "comtypes>=1.4.0"
+    ]
+  },
+  "platforms": [
+    "windows"
+  ],
+  "permissions": [
+    "audio"
+  ],
+  "tags": [
+    "volume",
+    "audio",
+    "mixer",
+    "vu",
+    "themes"
+  ],
+  "config_schema": [
+    {
+      "key": "theme",
+      "type": "select",
+      "label": "Theme",
+      "description": "Color palette for the mixer and VU meters",
+      "group": "Appearance",
+      "default": "obsidian",
+      "options": [
+        { "value": "obsidian", "label": "Obsidian Red (Default)" },
+        { "value": "midnight", "label": "Midnight Cyan" },
+        { "value": "emerald", "label": "Emerald Green" },
+        { "value": "amber", "label": "Vintage Amber" }
+      ]
+    },
+    {
+      "key": "auto_hide",
+      "type": "boolean",
+      "label": "Auto-hide when idle",
+      "description": "Return to screensaver after 5s with no volume or audio change",
+      "group": "Behavior",
+      "default": false
+    }
+  ]
+}

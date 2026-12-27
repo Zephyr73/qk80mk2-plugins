@@ -1,0 +1,60 @@
+{
+  "id": "pet",
+  "name": "Virtual Pet",
+  "version": "1.0.0",
+  "author": "Zephyr73",
+  "description": "Pixel-art Tamagotchi pet with bounce animations, sleep cycle & persistent stats",
+  "runtime": "python",
+  "entry": "main.py",
+  "class": "TamagotchiPetPlugin",
+  "default_fps": 6.0,
+  "standby_text": "Pet sleeping",
+  "standby_timeout_s": 10,
+  "dependencies": [
+    "pillow>=10.0.0"
+  ],
+  "platforms": [
+    "windows",
+    "macos",
+    "linux"
+  ],
+  "permissions": [],
+  "tags": [
+    "pet",
+    "tamagotchi",
+    "pixel-art",
+    "themes"
+  ],
+  "config_schema": [
+    {
+      "key": "pet_name",
+      "type": "string",
+      "label": "Pet Name",
+      "description": "Name shown at the top of the enclosure",
+      "group": "Pet",
+      "default": "MOCHI"
+    },
+    {
+      "key": "theme",
+      "type": "select",
+      "label": "Theme",
+      "description": "Color palette for the pet display",
+      "group": "Appearance",
+      "default": "obsidian",
+      "options": [
+        { "value": "obsidian", "label": "Obsidian Red (Default)" },
+        { "value": "midnight", "label": "Midnight Cyan" },
+        { "value": "emerald", "label": "Emerald Green" },
+        { "value": "amber", "label": "Vintage Amber" }
+      ]
+    },
+    {
+      "key": "sleep_at_night",
+      "type": "boolean",
+      "label": "Sleep at Night",
+      "description": "Put pet to sleep between 23:00 and 07:00 local time",
+      "group": "Behavior",
+      "default": true
+    }
+  ]
+}

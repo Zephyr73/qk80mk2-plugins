@@ -1,0 +1,66 @@
+{
+  "id": "weather",
+  "name": "Live Weather",
+  "version": "1.0.0",
+  "author": "Zephyr73",
+  "description": "Current temp, conditions, vector icon & 9-hour forecast via Open-Meteo",
+  "runtime": "python",
+  "entry": "main.py",
+  "class": "WeatherPlugin",
+  "default_fps": 0.5,
+  "standby_text": "Weather offline",
+  "standby_timeout_s": 10,
+  "dependencies": [
+    "pillow>=10.0.0"
+  ],
+  "platforms": [
+    "windows",
+    "macos",
+    "linux"
+  ],
+  "permissions": [
+    "network"
+  ],
+  "tags": [
+    "weather",
+    "forecast",
+    "dashboard",
+    "themes"
+  ],
+  "config_schema": [
+    {
+      "key": "city",
+      "type": "string",
+      "label": "City",
+      "description": "City name resolved via Open-Meteo (no API key required)",
+      "group": "Location",
+      "default": "Tokyo"
+    },
+    {
+      "key": "units",
+      "type": "select",
+      "label": "Units",
+      "description": "Temperature display unit",
+      "group": "Display",
+      "default": "C",
+      "options": [
+        { "value": "C", "label": "Celsius (C)" },
+        { "value": "F", "label": "Fahrenheit (F)" }
+      ]
+    },
+    {
+      "key": "theme",
+      "type": "select",
+      "label": "Theme",
+      "description": "Color palette for the weather card",
+      "group": "Appearance",
+      "default": "midnight",
+      "options": [
+        { "value": "obsidian", "label": "Obsidian Red" },
+        { "value": "midnight", "label": "Midnight Cyan (Default)" },
+        { "value": "emerald", "label": "Emerald Green" },
+        { "value": "amber", "label": "Vintage Amber" }
+      ]
+    }
+  ]
+}

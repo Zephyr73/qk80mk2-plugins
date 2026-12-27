@@ -1,7 +1,7 @@
 {
   "schema_version": 1,
   "repo": "Zephyr73/qk80mk2-plugins",
-  "generated_at": "2026-12-27T12:16:28Z",
+  "generated_at": "2026-12-27T12:28:00Z",
   "plugins": [
     {
       "id": "hello",
@@ -97,6 +97,436 @@
       "preview_url": "https://raw.githubusercontent.com/Zephyr73/qk80mk2-plugins/main/plugins/music/preview.png",
       "download_url": "https://github.com/Zephyr73/qk80mk2-plugins/releases/download/registry-latest/music-1.0.0.zip",
       "sha256": "edd18b2b3dac54f402f3ac2f75f65ca7409340306301872ccbb2f210fc34b3ae"
+    },
+    {
+      "id": "pet",
+      "name": "Virtual Pet",
+      "version": "1.0.0",
+      "author": "Zephyr73",
+      "description": "Pixel-art Tamagotchi pet with bounce animations, sleep cycle & persistent stats",
+      "runtime": "python",
+      "default_fps": 6.0,
+      "standby_text": "Pet sleeping",
+      "standby_timeout_s": 10,
+      "platforms": [
+        "windows",
+        "macos",
+        "linux"
+      ],
+      "permissions": [],
+      "tags": [
+        "pet",
+        "tamagotchi",
+        "pixel-art",
+        "themes"
+      ],
+      "dependencies": [
+        "pillow>=10.0.0"
+      ],
+      "platform_dependencies": {},
+      "config_schema": [
+        {
+          "key": "pet_name",
+          "type": "string",
+          "label": "Pet Name",
+          "description": "Name shown at the top of the enclosure",
+          "group": "Pet",
+          "default": "MOCHI"
+        },
+        {
+          "key": "theme",
+          "type": "select",
+          "label": "Theme",
+          "description": "Color palette for the pet display",
+          "group": "Appearance",
+          "default": "obsidian",
+          "options": [
+            {
+              "value": "obsidian",
+              "label": "Obsidian Red (Default)"
+            },
+            {
+              "value": "midnight",
+              "label": "Midnight Cyan"
+            },
+            {
+              "value": "emerald",
+              "label": "Emerald Green"
+            },
+            {
+              "value": "amber",
+              "label": "Vintage Amber"
+            }
+          ]
+        },
+        {
+          "key": "sleep_at_night",
+          "type": "boolean",
+          "label": "Sleep at Night",
+          "description": "Put pet to sleep between 23:00 and 07:00 local time",
+          "group": "Behavior",
+          "default": true
+        }
+      ],
+      "source_path": "plugins/pet",
+      "preview_url": "https://raw.githubusercontent.com/Zephyr73/qk80mk2-plugins/main/plugins/pet/preview.png",
+      "download_url": "https://github.com/Zephyr73/qk80mk2-plugins/releases/download/registry-latest/pet-1.0.0.zip",
+      "sha256": "cba47be5e3265f62fdbcfa2898609be9af7447ce7aa12268c0a17c6b6bea15b2"
+    },
+    {
+      "id": "steam",
+      "name": "Steam Now Playing",
+      "version": "1.0.0",
+      "author": "Zephyr73",
+      "description": "Active Steam game, cover art, AppID & live session playtime",
+      "runtime": "python",
+      "default_fps": 1.0,
+      "standby_text": "No Steam game running",
+      "standby_timeout_s": 10,
+      "platforms": [
+        "windows"
+      ],
+      "permissions": [
+        "process"
+      ],
+      "tags": [
+        "steam",
+        "gaming",
+        "playtime",
+        "themes"
+      ],
+      "dependencies": [
+        "pillow>=10.0.0"
+      ],
+      "platform_dependencies": {},
+      "config_schema": [
+        {
+          "key": "theme",
+          "type": "select",
+          "label": "Theme",
+          "description": "Color palette for the Steam game card",
+          "group": "Appearance",
+          "default": "obsidian",
+          "options": [
+            {
+              "value": "obsidian",
+              "label": "Obsidian Red (Default)"
+            },
+            {
+              "value": "midnight",
+              "label": "Midnight Cyan"
+            },
+            {
+              "value": "emerald",
+              "label": "Emerald Green"
+            },
+            {
+              "value": "amber",
+              "label": "Vintage Amber"
+            }
+          ]
+        }
+      ],
+      "source_path": "plugins/steam",
+      "preview_url": "https://raw.githubusercontent.com/Zephyr73/qk80mk2-plugins/main/plugins/steam/preview.png",
+      "download_url": "https://github.com/Zephyr73/qk80mk2-plugins/releases/download/registry-latest/steam-1.0.0.zip",
+      "sha256": "d88e556e519772d120d0b77479369cbd10535781f91f3b9b0157bbe6a447a55d"
+    },
+    {
+      "id": "telemetry",
+      "name": "PC Telemetry",
+      "version": "1.0.0",
+      "author": "Zephyr73",
+      "description": "Live CPU sparkline, GPU temp/VRAM & RAM usage dashboard",
+      "runtime": "python",
+      "default_fps": 1.0,
+      "standby_text": "Telemetry paused",
+      "standby_timeout_s": 10,
+      "platforms": [
+        "windows",
+        "macos",
+        "linux"
+      ],
+      "permissions": [
+        "system"
+      ],
+      "tags": [
+        "telemetry",
+        "cpu",
+        "gpu",
+        "ram",
+        "stats",
+        "themes"
+      ],
+      "dependencies": [
+        "pillow>=10.0.0",
+        "psutil>=5.9.0"
+      ],
+      "platform_dependencies": {},
+      "config_schema": [
+        {
+          "key": "theme",
+          "type": "select",
+          "label": "Theme",
+          "description": "Color palette for the telemetry bars and sparkline",
+          "group": "Appearance",
+          "default": "obsidian",
+          "options": [
+            {
+              "value": "obsidian",
+              "label": "Obsidian Red (Default)"
+            },
+            {
+              "value": "midnight",
+              "label": "Midnight Cyan"
+            },
+            {
+              "value": "emerald",
+              "label": "Emerald Green"
+            },
+            {
+              "value": "amber",
+              "label": "Vintage Amber"
+            }
+          ]
+        },
+        {
+          "key": "temp_unit",
+          "type": "select",
+          "label": "Temp Unit",
+          "description": "Temperature display unit for GPU sensors",
+          "group": "Display",
+          "default": "C",
+          "options": [
+            {
+              "value": "C",
+              "label": "Celsius (C)"
+            },
+            {
+              "value": "F",
+              "label": "Fahrenheit (F)"
+            }
+          ]
+        }
+      ],
+      "source_path": "plugins/telemetry",
+      "preview_url": "https://raw.githubusercontent.com/Zephyr73/qk80mk2-plugins/main/plugins/telemetry/preview.png",
+      "download_url": "https://github.com/Zephyr73/qk80mk2-plugins/releases/download/registry-latest/telemetry-1.0.0.zip",
+      "sha256": "f1d97c221f155cae15f9fab5c82be499631cf8ddb65309edfed0a5afbe27f30c"
+    },
+    {
+      "id": "ticker",
+      "name": "Market Ticker",
+      "version": "1.0.0",
+      "author": "Zephyr73",
+      "description": "Rotating stock & crypto ticker with intraday sparkline charts",
+      "runtime": "python",
+      "default_fps": 1.0,
+      "standby_text": "Ticker offline",
+      "standby_timeout_s": 10,
+      "platforms": [
+        "windows",
+        "macos",
+        "linux"
+      ],
+      "permissions": [
+        "network"
+      ],
+      "tags": [
+        "stocks",
+        "crypto",
+        "ticker",
+        "finance"
+      ],
+      "dependencies": [
+        "pillow>=10.0.0"
+      ],
+      "platform_dependencies": {},
+      "config_schema": [
+        {
+          "key": "symbols",
+          "type": "string",
+          "label": "Symbols",
+          "description": "Comma-separated Yahoo Finance symbols (e.g. BTC-USD, NVDA, AAPL)",
+          "group": "Watchlist",
+          "default": "BTC-USD, ETH-USD, NVDA, AAPL"
+        },
+        {
+          "key": "cycle_seconds",
+          "type": "integer",
+          "label": "Cycle Interval (s)",
+          "description": "Seconds to display each symbol before rotating",
+          "group": "Display",
+          "default": 8,
+          "min": 3,
+          "max": 60,
+          "step": 1
+        }
+      ],
+      "source_path": "plugins/ticker",
+      "preview_url": "https://raw.githubusercontent.com/Zephyr73/qk80mk2-plugins/main/plugins/ticker/preview.png",
+      "download_url": "https://github.com/Zephyr73/qk80mk2-plugins/releases/download/registry-latest/ticker-1.0.0.zip",
+      "sha256": "7fe2d43b3e637f408a17dd7d3d9649c7822c4385a52fb402c6a6945322e81576"
+    },
+    {
+      "id": "volume",
+      "name": "Volume Mixer",
+      "version": "1.0.0",
+      "author": "Zephyr73",
+      "description": "Windows master volume, per-app sessions & live VU meters",
+      "runtime": "python",
+      "default_fps": 8.0,
+      "standby_text": "Volume idle",
+      "standby_timeout_s": 10,
+      "platforms": [
+        "windows"
+      ],
+      "permissions": [
+        "audio"
+      ],
+      "tags": [
+        "volume",
+        "audio",
+        "mixer",
+        "vu",
+        "themes"
+      ],
+      "dependencies": [
+        "pillow>=10.0.0"
+      ],
+      "platform_dependencies": {
+        "windows": [
+          "pycaw>=20240210",
+          "comtypes>=1.4.0"
+        ]
+      },
+      "config_schema": [
+        {
+          "key": "theme",
+          "type": "select",
+          "label": "Theme",
+          "description": "Color palette for the mixer and VU meters",
+          "group": "Appearance",
+          "default": "obsidian",
+          "options": [
+            {
+              "value": "obsidian",
+              "label": "Obsidian Red (Default)"
+            },
+            {
+              "value": "midnight",
+              "label": "Midnight Cyan"
+            },
+            {
+              "value": "emerald",
+              "label": "Emerald Green"
+            },
+            {
+              "value": "amber",
+              "label": "Vintage Amber"
+            }
+          ]
+        },
+        {
+          "key": "auto_hide",
+          "type": "boolean",
+          "label": "Auto-hide when idle",
+          "description": "Return to screensaver after 5s with no volume or audio change",
+          "group": "Behavior",
+          "default": false
+        }
+      ],
+      "source_path": "plugins/volume",
+      "preview_url": "https://raw.githubusercontent.com/Zephyr73/qk80mk2-plugins/main/plugins/volume/preview.png",
+      "download_url": "https://github.com/Zephyr73/qk80mk2-plugins/releases/download/registry-latest/volume-1.0.0.zip",
+      "sha256": "810528cb6bb27bd17f07c9e34b0b9e87a45ce14b3ca08e63d0e765787b02c1df"
+    },
+    {
+      "id": "weather",
+      "name": "Live Weather",
+      "version": "1.0.0",
+      "author": "Zephyr73",
+      "description": "Current temp, conditions, vector icon & 9-hour forecast via Open-Meteo",
+      "runtime": "python",
+      "default_fps": 0.5,
+      "standby_text": "Weather offline",
+      "standby_timeout_s": 10,
+      "platforms": [
+        "windows",
+        "macos",
+        "linux"
+      ],
+      "permissions": [
+        "network"
+      ],
+      "tags": [
+        "weather",
+        "forecast",
+        "dashboard",
+        "themes"
+      ],
+      "dependencies": [
+        "pillow>=10.0.0"
+      ],
+      "platform_dependencies": {},
+      "config_schema": [
+        {
+          "key": "city",
+          "type": "string",
+          "label": "City",
+          "description": "City name resolved via Open-Meteo (no API key required)",
+          "group": "Location",
+          "default": "Tokyo"
+        },
+        {
+          "key": "units",
+          "type": "select",
+          "label": "Units",
+          "description": "Temperature display unit",
+          "group": "Display",
+          "default": "C",
+          "options": [
+            {
+              "value": "C",
+              "label": "Celsius (C)"
+            },
+            {
+              "value": "F",
+              "label": "Fahrenheit (F)"
+            }
+          ]
+        },
+        {
+          "key": "theme",
+          "type": "select",
+          "label": "Theme",
+          "description": "Color palette for the weather card",
+          "group": "Appearance",
+          "default": "midnight",
+          "options": [
+            {
+              "value": "obsidian",
+              "label": "Obsidian Red"
+            },
+            {
+              "value": "midnight",
+              "label": "Midnight Cyan (Default)"
+            },
+            {
+              "value": "emerald",
+              "label": "Emerald Green"
+            },
+            {
+              "value": "amber",
+              "label": "Vintage Amber"
+            }
+          ]
+        }
+      ],
+      "source_path": "plugins/weather",
+      "preview_url": "https://raw.githubusercontent.com/Zephyr73/qk80mk2-plugins/main/plugins/weather/preview.png",
+      "download_url": "https://github.com/Zephyr73/qk80mk2-plugins/releases/download/registry-latest/weather-1.0.0.zip",
+      "sha256": "9d50b8ee8751528d13a771521ab028f619593d066d0bf8018fddaf491d0cba63"
     }
   ]
 }

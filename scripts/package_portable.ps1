@@ -1,4 +1,4 @@
-$ErrorActionPreference = "Stop"
+﻿$ErrorActionPreference = "Stop"
 
 $Root = Split-Path -Parent $PSScriptRoot
 $CargoToml = Join-Path $Root "app\Cargo.toml"
@@ -6,7 +6,11 @@ $TargetDir = Join-Path $Root "app\target\release"
 $OutDir = Join-Path $Root "dist\portable"
 $ZipPath = Join-Path $Root "dist\qk80-live-portable-windows-x64.zip"
 
-$env:PATH = "$env:USERPROFILE\.cargo\bin;C:\msys64\ucrt64\bin;$env:PATH"
+if (-not (Get-Command cargo -ErrorAction SilentlyContinue)) {
+    if (Test-Path "$env:USERPROFILE\.cargo\bin") {
+        $env:PATH = "$env:USERPROFILE\.cargo\bin;$env:PATH"
+    }
+}
 
 Write-Host "Building release binaries..."
 cargo build --release --manifest-path $CargoToml
@@ -24,7 +28,7 @@ Copy-Item (Join-Path $TargetDir "qk80-app.exe") $OutDir
 Copy-Item (Join-Path $Root "LICENSE") $OutDir
 Set-Content -Path (Join-Path $OutDir "portable.txt") -Value "Portable mode enabled: all config, plugins, caches, and runtime files are stored in ./data/"
 
-@"
+@'
 QK80 MK2 Live Display — Portable Windows Bundle
 ===============================================
 
@@ -40,7 +44,7 @@ Quick Start:
 
 Python plugins require either `uv` (recommended: https://docs.astral.sh/uv/)
 or Python 3.11+ available on PATH.
-"@ | Set-Content -Path (Join-Path $OutDir "PORTABLE_README.txt")
+'@ | Set-Content -Path (Join-Path $OutDir "PORTABLE_README.txt")
 
 if (Test-Path $ZipPath) {
     Remove-Item -Force $ZipPath

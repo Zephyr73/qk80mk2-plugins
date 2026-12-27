@@ -1,0 +1,61 @@
+{
+  "id": "telemetry",
+  "name": "PC Telemetry",
+  "version": "1.0.0",
+  "author": "Zephyr73",
+  "description": "Live CPU sparkline, GPU temp/VRAM & RAM usage dashboard",
+  "runtime": "python",
+  "entry": "main.py",
+  "class": "TelemetryPlugin",
+  "default_fps": 1.0,
+  "standby_text": "Telemetry paused",
+  "standby_timeout_s": 10,
+  "dependencies": [
+    "pillow>=10.0.0",
+    "psutil>=5.9.0"
+  ],
+  "platforms": [
+    "windows",
+    "macos",
+    "linux"
+  ],
+  "permissions": [
+    "system"
+  ],
+  "tags": [
+    "telemetry",
+    "cpu",
+    "gpu",
+    "ram",
+    "stats",
+    "themes"
+  ],
+  "config_schema": [
+    {
+      "key": "theme",
+      "type": "select",
+      "label": "Theme",
+      "description": "Color palette for the telemetry bars and sparkline",
+      "group": "Appearance",
+      "default": "obsidian",
+      "options": [
+        { "value": "obsidian", "label": "Obsidian Red (Default)" },
+        { "value": "midnight", "label": "Midnight Cyan" },
+        { "value": "emerald", "label": "Emerald Green" },
+        { "value": "amber", "label": "Vintage Amber" }
+      ]
+    },
+    {
+      "key": "temp_unit",
+      "type": "select",
+      "label": "Temp Unit",
+      "description": "Temperature display unit for GPU sensors",
+      "group": "Display",
+      "default": "C",
+      "options": [
+        { "value": "C", "label": "Celsius (C)" },
+        { "value": "F", "label": "Fahrenheit (F)" }
+      ]
+    }
+  ]
+}

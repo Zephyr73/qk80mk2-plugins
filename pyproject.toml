@@ -22,9 +22,11 @@ smtc = [
     "winrt-Windows.Storage.Streams>=3.0; sys_platform == 'win32'",
 ]
 dev = [
+    "psutil>=5.9.0",
     "pytest>=8.0.0",
 ]
 all = [
+    "psutil>=5.9.0",
     "pytest>=8.0.0",
     "winrt-Windows.Foundation>=3.0; sys_platform == 'win32'",
     "winrt-Windows.Media.Control>=3.0; sys_platform == 'win32'",
