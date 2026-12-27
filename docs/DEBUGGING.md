@@ -10,10 +10,10 @@ How to test, profile, and troubleshoot QK80 MK2 `"Live"` plugins and the portabl
 # Using the Python dev runner
 .venv\Scripts\python.exe runner.py hello --preview scratch/hello.png --at 0.8
 .venv\Scripts\python.exe runner.py music --demo --preview scratch/music_obsidian.png --at 0.0
-.venv\Scripts\python.exe runner.py music --demo --preview scratch/music_midnight.png --set theme=midnight --at 0.0
+.venv\Scripts\python.exe runner.py music --demo --preview scratch/music_blue.png --set theme=blue --at 0.0
 
 # Using the native Rust CLI (identical output via qk80_sdk.bridge)
-app\target\release\qk80.exe preview music --set theme=emerald --out scratch/cli_music.png
+app\target\release\qk80.exe preview music --set theme=white --out scratch/cli_music.png
 ```
 
 Check the `320×172` PNG for:
@@ -84,7 +84,8 @@ Inspect active Windows media sessions:
 .venv\Scripts\python.exe -c "import asyncio; from winrt.windows.media.control import GlobalSystemMediaTransportControlsSessionManager as M; async def f(): m = await M.request_async(); print([(s.source_app_user_model_id, s.get_playback_info().playback_status) for s in m.get_sessions()]); asyncio.run(f())"
 ```
 - `MusicPlayerPlugin` prefers any session in `PLAYING` state over paused tabs.
-- When no media session exists, `render()` returns `None` so the host switches cleanly to the big-clock screensaver.
+- Uses a **10-second idle grace buffer** (`idle_grace_s = 10.0`) so transient empty metadata during track skips does not flash the firmware screensaver; new tracks render immediately, and true stops switch cleanly to the big-clock screensaver after 10 s.
+- Transient WinRT/COM exceptions reset `self._smtc_reader._manager = None` so recovery happens automatically on the next poll.
 
 ---
 
@@ -110,6 +111,9 @@ Clone [`qk80mk2-custom-firmware`](https://github.com/Zephyr73/qk80mk2-custom-fir
 |---|---|
 | `PermissionError` / port busy | `cfg.qwertykeys.com` or another instance holds the COM port. Close it. |
 | `serial port not found` | Switch keyboard to wired USB mode. |
+| Windows `os error 121` (semaphore timeout) | Custom Rust/native serial clients must explicitly assert `DTR = true` and `RTS = true` (the Rust `serialport` crate defaults both to `false`). Handled in `qk80-core/src/transport.rs`. |
+| `package_portable.ps1` fails copying `qk80-app.exe` | Stop any running tray daemon (`qk80.exe service stop` or `Stop-Process -Name qk80-app -Force`) before repackaging. |
+| High `pushed X` counter in status bar | Normal and **100% safe for hardware** — frames stream strictly to volatile AT32F435 SRAM with zero QSPI NAND flash wear. |
 | `IAMT header rejected (0xEE)` | Outer header `version != 20` or magic is not `b"IAMT"`. |
 | Keyboard resets on `0xE0`/`0xE1` | Custom client sent `outer_w=0` or `outer_h=0`. Always send `320, 173`. |
 | `op=0x02`/`0x03` ignored | Custom client merged `inner` into first `0xE1`. First `0xE1` MUST be `off=0, len=20`. |

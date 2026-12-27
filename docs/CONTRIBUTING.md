@@ -2,7 +2,7 @@
 
 Everything you need to build, configure, preview, test, and submit a new plugin to the QK80 MK2 Marketplace — or contribute to the native app (`qk80` / `qk80-app`).
 
-> **Prerequisite:** Flash **[qk80mk2-custom-firmware](https://github.com/Zephyr73/qk80mk2-custom-firmware)** onto your keyboard once and switch it to **Themes → Live**. This repo contains plugins, SDK, marketplace registry, and the portable PC host app only (no firmware C code or vendor binaries).
+> **Prerequisite:** Flash **[`qk80mk2-custom-firmware`](https://github.com/Zephyr73/qk80mk2-custom-firmware)** onto your keyboard once and switch it to **Themes → Live**. **All plugins target the `"Live"` theme** (volatile SRAM streaming, zero QSPI flash wear). For stock USB protocol docs and `FIRMWARE.md`, see **[`qk80mk2`](https://github.com/Zephyr73/qk80mk2)**. This repo contains plugins, SDK, marketplace registry, and the portable PC host app only (no firmware C code or vendor binaries).
 
 ---
 
@@ -14,7 +14,13 @@ qk80mk2-plugins/
 ├── plugins/
 │   ├── __init__.py           Automatic folder discovery (no manual registration needed!)
 │   ├── hello/                Minimal starter clock plugin (plugin.json, main.py, preview.png)
-│   └── music/                Now-playing plugin w/ 4 themes & Windows SMTC
+│   ├── music/                Now-playing plugin w/ 6 case-matched themes & Windows SMTC
+│   ├── steam/                Active Steam game & cover art
+│   ├── weather/              Open-Meteo weather card & 9-hour forecast
+│   ├── volume/               Windows master/per-app mixer & VU meters
+│   ├── ticker/               Stock & crypto sparkline ticker
+│   ├── pet/                  Pixel-art Tamagotchi pet w/ persistent stats
+│   └── telemetry/            Live CPU/GPU/RAM dashboard
 ├── templates/python-starter/ Copy-paste template for new plugins
 ├── live/                     Python IAMT / LZO1X / dirty-rect / USB CDC SDK
 ├── runner.py                 Lightweight Python dev runner (rapid iteration)
@@ -123,7 +129,7 @@ Adding a `config_schema` array in `plugin.json` **automatically creates both GUI
 
 | `type` | GUI Control | CLI Example | Extra Fields |
 |---|---|---|---|
-| `select` | Dropdown (`pick_list`) | `--set theme=midnight` | `options`: `["a", "b"]` or `[{"value": "a", "label": "Alpha"}]` |
+| `select` | Dropdown (`pick_list`) | `--set theme=blue` | `options`: `["a", "b"]` or `[{"value": "a", "label": "Alpha"}]` |
 | `boolean` | Toggle switch | `--set show_art=true` | — |
 | `integer` | Slider + value | `--set refresh=10` | `min`, `max`, `step` |
 | `number` | Float slider + value | `--set speed=1.5` | `min`, `max`, `step` |
@@ -131,7 +137,7 @@ Adding a `config_schema` array in `plugin.json` **automatically creates both GUI
 | `secret` | Masked input (redacted in CLI) | `--set api_key=...` | — |
 | `color` | Color swatch + `#RRGGBB` input | `--set accent=#FF4B3E` | — |
 
-Keep plugin configs minimal and intentional — e.g. `music` exposes only `theme` (`obsidian`, `midnight`, `emerald`, `amber`) so users get clean customization without breaking layout.
+Keep plugin configs minimal and intentional — e.g. `music` exposes only `theme` (`obsidian`, `blue`, `white`, `silver`, `pink`, `tea`) so users get clean customization without breaking layout.
 
 ---
 
@@ -169,14 +175,24 @@ When your Pull Request is merged into `main`:
 
 ---
 
-## 6. Pull Request Checklist
+## 6. Safe-Merge & Firmware Safety Rules
+
+- **All plugins MUST target the `"Live"` theme** via `qk80_sdk` (never write to QSPI flash or bundle firmware C code / `.uf2` files).
+- **Updating an existing plugin:** bump semver `"version"` in `plugin.json` (e.g. `1.0.0` → `1.1.0`), regenerate `preview.png` if visuals changed, update tests in `tests/test_plugins.py`, and **do not hand-edit `registry.json`** (CI regenerates it on merge to `main`).
+- **Contributing to the portable Rust app (`app/`):** keep 100% CLI (`qk80`) and GUI (`qk80-app`) parity, use **pure-Rust dependencies only** (`x86_64-pc-windows-gnu` compatible), keep `iced` on `tiny-skia` (no `wgpu`), and follow the CI workflow path filters (`ci.yml`, `publish-registry.yml`, `release-app.yml`).
+- **Respect `IAMT` wire invariants** in both `live/` and `app/crates/qk80-core/` (`outer=320×173`, isolated 20-byte first `0xE1` packet, strict LZO1X `0x11 0x00 0x00` EOF, partial rect staging check, `op=0x02` disconnect on exit).
+
+---
+
+## 7. Pull Request Checklist
 
 - [ ] Folder is `plugins/<id>/` and `<id>` matches `plugin.json` `"id"`
 - [ ] `plugin.json` passes `scripts/build_registry.py --check`
 - [ ] `plugins/<id>/preview.png` is exact `320×172` and visually inspected
 - [ ] `render()` returns `320×172` `"RGB"` or `None` when idle
 - [ ] `render_preview()` works offline without internet or live OS state
+- [ ] Targets `"Live"` theme only (no QSPI writes, firmware C code, or vendor binaries)
 - [ ] No hardcoded personal paths, secrets, or API keys
-- [ ] No firmware C code, vendor binaries, or heavy unnecessary dependencies added
+- [ ] No heavy unnecessary dependencies added
 - [ ] `pytest -v` passes (add unit tests in `tests/test_plugins.py` for new plugins)
-- [ ] Compatible with **PolyForm Noncommercial License 1.0.0**
+- [ ] Compatible with the **[MIT License](../LICENSE)** (`Copyright (c) 2025-2026 Zephyr73`)

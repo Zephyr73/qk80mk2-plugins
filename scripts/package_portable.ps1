@@ -4,7 +4,16 @@ $Root = Split-Path -Parent $PSScriptRoot
 $CargoToml = Join-Path $Root "app\Cargo.toml"
 $TargetDir = Join-Path $Root "app\target\release"
 $OutDir = Join-Path $Root "dist\portable"
-$ZipPath = Join-Path $Root "dist\qk80-live-portable-windows-x64.zip"
+
+$cargoText = Get-Content -Path $CargoToml -Raw
+if ($cargoText -match '(?ms)\[workspace\.package\][^\[]*?version\s*=\s*"([^"]+)"') {
+    $AppVersion = $Matches[1]
+} else {
+    throw "Could not parse [workspace.package] version from $CargoToml"
+}
+$ZipName = "qk80-live-v$AppVersion-windows-x64.zip"
+$ZipPath = Join-Path $Root "dist\$ZipName"
+$SumsPath = Join-Path $Root "dist\SHA256SUMS.txt"
 
 if (-not (Get-Command cargo -ErrorAction SilentlyContinue)) {
     if (Test-Path "$env:USERPROFILE\.cargo\bin") {
@@ -51,6 +60,12 @@ if (Test-Path $ZipPath) {
 }
 Compress-Archive -Path "$OutDir\*" -DestinationPath $ZipPath
 
+$hash = (Get-FileHash -Path $ZipPath -Algorithm SHA256).Hash.ToLowerInvariant()
+@(
+    "# QK80 MK2 Live Display Portable App — v$AppVersion"
+    "$hash  $ZipName"
+) | Set-Content -Path $SumsPath -Encoding UTF8
+
 Get-ChildItem $OutDir | Select-Object Name, Length | Format-Table -AutoSize
 $zipSize = (Get-Item $ZipPath).Length / 1MB
-Write-Host ("Created {0} ({1:N2} MB)" -f $ZipPath, $zipSize)
+Write-Host ("Created {0} ({1:N2} MB, SHA-256: {2})" -f $ZipPath, $zipSize, $hash)

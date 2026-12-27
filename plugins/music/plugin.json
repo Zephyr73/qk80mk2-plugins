@@ -41,10 +41,30 @@
       "group": "Appearance",
       "default": "obsidian",
       "options": [
-        { "value": "obsidian", "label": "Obsidian Red (Default)" },
-        { "value": "midnight", "label": "Midnight Cyan" },
-        { "value": "emerald", "label": "Emerald Green" },
-        { "value": "amber", "label": "Vintage Amber" }
+        {
+          "value": "obsidian",
+          "label": "Obsidian Red (Default)"
+        },
+        {
+          "value": "blue",
+          "label": "Slate Blue"
+        },
+        {
+          "value": "white",
+          "label": "Warm White"
+        },
+        {
+          "value": "silver",
+          "label": "Anodized Silver"
+        },
+        {
+          "value": "pink",
+          "label": "Blush Pink"
+        },
+        {
+          "value": "tea",
+          "label": "Mocha Tea"
+        }
       ]
     }
   ]

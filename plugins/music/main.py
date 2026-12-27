@@ -1,7 +1,7 @@
 """Now-Playing Music Player plugin for the QK80 MK2 'Live' theme.
 
 Renders a 320x172 now-playing card with:
-  - Selectable dark LZO1X-friendly theme palette (obsidian, midnight, emerald, amber)
+  - Selectable LZO1X-friendly theme palette (obsidian, blue, white, silver, pink, tea)
   - Left 108x108 square album art with crisp 1px border
   - Bold uppercase white title + muted slate uppercase artist
   - Multilingual TTF/TTC cmap FontChain fallback + MP3-player carousel marquee
@@ -62,41 +62,65 @@ THEMES: dict[str, ThemePalette] = {
         diamond_outline=(255, 115, 102),
         dot_unfilled=(68, 34, 36),      # #442224
     ),
-    "midnight": ThemePalette(
-        bg=(8, 12, 18),                 # #080C12
-        art_border=(46, 68, 92),        # #2E445C
-        title=(238, 246, 255),          # #EEF6FF
-        artist=(126, 152, 178),         # #7E98B2
-        time_text=(218, 234, 250),      # #DAEAFA
-        dot_filled=(56, 200, 255),      # #38C8FF
-        dot_glow=(34, 172, 255),
-        diamond_fill=(10, 32, 48),
-        diamond_outline=(138, 224, 255),
-        dot_unfilled=(28, 48, 66),      # #1C3042
+    "blue": ThemePalette(
+        bg=(16, 23, 32),                # #101720 (deep muted slate-blue)
+        art_border=(116, 130, 144),     # #748290 (cool silver-slate border)
+        title=(238, 243, 248),          # #EEF3F8 (icy white)
+        artist=(140, 156, 174),         # #8C9CAE (cool silver-gray)
+        time_text=(220, 228, 238),      # #DCE4EE (soft icy gray)
+        dot_filled=(242, 126, 106),     # #F27E6A (soft coral-peach)
+        dot_glow=(235, 104, 86),        # #EB6856
+        diamond_fill=(44, 26, 28),      # #2C1A1C
+        diamond_outline=(252, 158, 142),# #FC9E8E
+        dot_unfilled=(48, 60, 74),      # #303C4A (dim slate-blue)
     ),
-    "emerald": ThemePalette(
-        bg=(8, 13, 11),                 # #080D0B
-        art_border=(46, 74, 62),        # #2E4A3E
-        title=(238, 250, 244),          # #EEFAF4
-        artist=(126, 164, 146),         # #7EA492
-        time_text=(218, 242, 230),      # #DAF2E6
-        dot_filled=(46, 224, 138),      # #2EE08A
-        dot_glow=(28, 198, 114),
-        diamond_fill=(10, 38, 24),
-        diamond_outline=(134, 242, 188),
-        dot_unfilled=(28, 56, 44),      # #1C382C
+    "white": ThemePalette(
+        bg=(242, 240, 234),             # #F2F0EA (warm matte off-white)
+        art_border=(56, 54, 50),        # #383632 (dark charcoal border)
+        title=(28, 26, 24),             # #1C1A18 (deep charcoal)
+        artist=(116, 110, 102),         # #746E66 (warm taupe-gray)
+        time_text=(48, 44, 40),         # #302C28 (dark warm gray)
+        dot_filled=(204, 48, 42),       # #CC302A (crisp crimson-red)
+        dot_glow=(188, 34, 30),         # #BC221E
+        diamond_fill=(242, 240, 234),   # #F2F0EA (hollow cream center)
+        diamond_outline=(184, 38, 34),  # #B82622
+        dot_unfilled=(196, 192, 184),   # #C4C0B8 (light warm gray)
     ),
-    "amber": ThemePalette(
-        bg=(13, 11, 8),                 # #0D0B08
-        art_border=(78, 62, 42),        # #4E3E2A
-        title=(252, 245, 232),          # #FCF5E8
-        artist=(172, 148, 118),         # #AC9476
-        time_text=(244, 232, 210),      # #F4E8D2
-        dot_filled=(255, 176, 46),      # #FFB02E
-        dot_glow=(245, 148, 24),
-        diamond_fill=(44, 28, 10),
-        diamond_outline=(255, 210, 120),
-        dot_unfilled=(66, 48, 26),      # #42301A
+    "silver": ThemePalette(
+        bg=(10, 12, 14),                # #0A0C0E (pure matte black)
+        art_border=(156, 162, 170),     # #9CA2AA (anodized silver border)
+        title=(242, 244, 248),          # #F2F4F8 (bright silver-white)
+        artist=(146, 152, 162),         # #9298A2 (cool medium gray)
+        time_text=(228, 232, 238),      # #E4E8EE (crisp light silver)
+        dot_filled=(240, 56, 48),       # #F03830 (sharp metallic red)
+        dot_glow=(228, 38, 32),         # #E42620
+        diamond_fill=(38, 12, 12),      # #260C0C
+        diamond_outline=(255, 104, 96), # #FF6860
+        dot_unfilled=(56, 58, 64),      # #383A40 (dark graphite gray)
+    ),
+    "pink": ThemePalette(
+        bg=(240, 224, 224),             # #F0E0E0 (soft blush pastel pink)
+        art_border=(98, 78, 82),        # #624E52 (muted mauve-brown border)
+        title=(58, 38, 44),             # #3A262C (deep rose-charcoal)
+        artist=(122, 98, 104),          # #7A6268 (dusty rose-gray)
+        time_text=(72, 52, 58),         # #48343A (dark rose-gray)
+        dot_filled=(232, 78, 96),       # #E84E60 (warm rose-pink)
+        dot_glow=(218, 62, 82),         # #DA3E52
+        diamond_fill=(240, 224, 224),   # #F0E0E0 (hollow blush center)
+        diamond_outline=(212, 62, 80),  # #D43E50
+        dot_unfilled=(196, 178, 180),   # #C4B2B4 (soft silver-mauve)
+    ),
+    "tea": ThemePalette(
+        bg=(26, 20, 16),                # #1A1410 (deep matte espresso)
+        art_border=(112, 96, 82),       # #706052 (warm taupe-bronze border)
+        title=(244, 236, 224),          # #F4ECE0 (warm cream-white)
+        artist=(160, 144, 128),         # #A09080 (muted taupe-gray)
+        time_text=(232, 222, 206),      # #E8DECE (soft cream)
+        dot_filled=(228, 134, 52),      # #E48634 (warm amber-bronze)
+        dot_glow=(214, 114, 34),        # #D67222
+        diamond_fill=(44, 26, 14),      # #2C1A0E
+        diamond_outline=(248, 168, 92), # #F8A85C
+        dot_unfilled=(66, 52, 42),      # #42342A (dim mocha brown)
     ),
 }
 

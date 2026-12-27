@@ -41,6 +41,29 @@ pub struct SharedSnapshot {
     pub configured_port: Option<String>,
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct DaemonRevisions {
+    pub status_rev: u64,
+    pub stats_rev: u64,
+    pub frame_rev: u64,
+    pub log_rev: u64,
+    pub show_window_requested: bool,
+}
+
+#[derive(Debug, Clone)]
+pub struct UiPollSnapshot {
+    pub status: DaemonStatus,
+    pub status_rev: u64,
+    pub stats_rev: u64,
+    pub frame_rev: u64,
+    pub log_rev: u64,
+    pub new_rgb24: Option<Vec<u8>>,
+    pub new_logs: Option<Vec<String>>,
+    pub show_window_requested: bool,
+    pub registry_url: String,
+    pub configured_port: Option<String>,
+}
+
 struct InnerState {
     connected: bool,
     port_name: Option<String>,
@@ -49,11 +72,79 @@ struct InnerState {
     standby_text: Option<String>,
     stats: StreamStats,
     last_error: Option<String>,
+    status_rev: u64,
+    stats_rev: u64,
     frame_rev: u64,
+    log_rev: u64,
     latest_rgb24: Option<Vec<u8>>,
     logs: VecDeque<String>,
     show_window_requested: bool,
     app_config: AppConfig,
+}
+
+impl InnerState {
+    fn bump_status(&mut self) {
+        self.status_rev = self.status_rev.wrapping_add(1);
+    }
+
+    fn bump_stats(&mut self) {
+        self.stats_rev = self.stats_rev.wrapping_add(1);
+    }
+
+    fn push_log_line(&mut self, msg: String) {
+        if self.logs.len() >= MAX_LOG_LINES {
+            self.logs.pop_front();
+        }
+        self.logs.push_back(msg);
+        self.log_rev = self.log_rev.wrapping_add(1);
+    }
+
+    fn revisions(&self) -> DaemonRevisions {
+        DaemonRevisions {
+            status_rev: self.status_rev,
+            stats_rev: self.stats_rev,
+            frame_rev: self.frame_rev,
+            log_rev: self.log_rev,
+            show_window_requested: self.show_window_requested,
+        }
+    }
+
+    fn poll_ui(
+        &mut self,
+        running: bool,
+        want_frame_after: Option<u64>,
+        want_logs_after: Option<u64>,
+    ) -> UiPollSnapshot {
+        let show_req = self.show_window_requested;
+        self.show_window_requested = false;
+        let new_rgb24 = want_frame_after
+            .filter(|&rev| rev != self.frame_rev)
+            .and_then(|_| self.latest_rgb24.clone());
+        let new_logs = want_logs_after
+            .filter(|&rev| rev != self.log_rev)
+            .map(|_| self.logs.iter().cloned().collect());
+        UiPollSnapshot {
+            status: DaemonStatus {
+                running,
+                connected: self.connected,
+                port_name: self.port_name.clone(),
+                active_plugin: self.active_plugin.clone(),
+                paused: self.paused,
+                standby_text: self.standby_text.clone(),
+                stats: self.stats.clone(),
+                last_error: self.last_error.clone(),
+            },
+            status_rev: self.status_rev,
+            stats_rev: self.stats_rev,
+            frame_rev: self.frame_rev,
+            log_rev: self.log_rev,
+            new_rgb24,
+            new_logs,
+            show_window_requested: show_req,
+            registry_url: self.app_config.registry_url.clone(),
+            configured_port: self.app_config.port.clone(),
+        }
+    }
 }
 
 enum WorkerCommand {
@@ -89,7 +180,10 @@ impl DaemonHandle {
             standby_text: None,
             stats: StreamStats::default(),
             last_error: None,
+            status_rev: 0,
+            stats_rev: 0,
             frame_rev: 0,
+            log_rev: 0,
             latest_rgb24: None,
             logs: VecDeque::new(),
             show_window_requested: false,
@@ -157,11 +251,24 @@ impl DaemonHandle {
             line.into()
         );
         if let Ok(mut st) = self.state.lock() {
-            if st.logs.len() >= MAX_LOG_LINES {
-                st.logs.pop_front();
-            }
-            st.logs.push_back(msg);
+            st.push_log_line(msg);
         }
+    }
+
+    pub fn revisions(&self) -> DaemonRevisions {
+        self.state.lock().unwrap().revisions()
+    }
+
+    pub fn poll_ui(
+        &self,
+        want_frame_after: Option<u64>,
+        want_logs_after: Option<u64>,
+    ) -> UiPollSnapshot {
+        let running = self.running.load(Ordering::SeqCst);
+        self.state
+            .lock()
+            .unwrap()
+            .poll_ui(running, want_frame_after, want_logs_after)
     }
 
     pub fn snapshot(&self) -> SharedSnapshot {
@@ -191,6 +298,7 @@ impl DaemonHandle {
     pub fn set_registry_url(&self, url: String) -> anyhow::Result<()> {
         let mut st = self.state.lock().unwrap();
         st.app_config.registry_url = url;
+        st.bump_status();
         st.app_config.save(&self.paths)
     }
 
@@ -225,6 +333,7 @@ impl DaemonHandle {
                     st.paused = false;
                     st.app_config.active_plugin = Some(id.clone());
                     st.app_config.paused = false;
+                    st.bump_status();
                     let _ = st.app_config.save(&self.paths);
                 }
                 let _ = self.cmd_tx.send(WorkerCommand::StartPlugin(id.clone()));
@@ -237,6 +346,7 @@ impl DaemonHandle {
                     let mut st = self.state.lock().unwrap();
                     st.paused = paused;
                     st.app_config.paused = paused;
+                    st.bump_status();
                     let _ = st.app_config.save(&self.paths);
                 }
                 let _ = self.cmd_tx.send(WorkerCommand::SetPaused(paused));
@@ -253,6 +363,7 @@ impl DaemonHandle {
                     let mut st = self.state.lock().unwrap();
                     st.active_plugin = None;
                     st.app_config.active_plugin = None;
+                    st.bump_status();
                     let _ = st.app_config.save(&self.paths);
                 }
                 let _ = self.cmd_tx.send(WorkerCommand::StopPlugin);
@@ -410,6 +521,7 @@ impl DaemonHandle {
                 {
                     let mut st = self.state.lock().unwrap();
                     st.app_config.port = port.clone();
+                    st.bump_status();
                     let _ = st.app_config.save(&self.paths);
                 }
                 let _ = self.cmd_tx.send(WorkerCommand::SetPort(port));
@@ -494,10 +606,7 @@ fn append_log(state: &Arc<Mutex<InnerState>>, msg: impl Into<String>) {
         msg.into()
     );
     if let Ok(mut st) = state.lock() {
-        if st.logs.len() >= MAX_LOG_LINES {
-            st.logs.pop_front();
-        }
-        st.logs.push_back(line);
+        st.push_log_line(line);
     }
 }
 
@@ -561,6 +670,7 @@ fn worker_loop(
                     }
                     if let Ok(mut st) = state.lock() {
                         st.standby_text = Some(text);
+                        st.bump_status();
                     }
                     streaming_active = false;
                     standby_sent = true;
@@ -580,6 +690,7 @@ fn worker_loop(
                     if let Ok(mut st) = state.lock() {
                         st.connected = false;
                         st.port_name = None;
+                        st.bump_status();
                     }
                     last_reconnect = Instant::now() - RECONNECT_INTERVAL;
                 }
@@ -608,13 +719,18 @@ fn worker_loop(
                         st.connected = true;
                         st.port_name = Some(pname);
                         st.last_error = None;
+                        st.bump_status();
                     }
                 }
                 Err(e) => {
                     if let Ok(mut st) = state.lock() {
-                        st.connected = false;
-                        st.port_name = None;
-                        st.last_error = Some(e.to_string());
+                        let msg = e.to_string();
+                        if st.connected || st.port_name.is_some() || st.last_error.as_deref() != Some(msg.as_str()) {
+                            st.connected = false;
+                            st.port_name = None;
+                            st.last_error = Some(msg);
+                            st.bump_status();
+                        }
                     }
                 }
             }
@@ -656,6 +772,7 @@ fn worker_loop(
                                     append_log(&state, format!("Failed starting '{}': {e}", inst.id));
                                     if let Ok(mut st) = state.lock() {
                                         st.last_error = Some(e.to_string());
+                                        st.bump_status();
                                     }
                                     desired_plugin = None;
                                 }
@@ -688,6 +805,7 @@ fn worker_loop(
                         }
                         if let Ok(mut st) = state.lock() {
                             st.standby_text = Some(info.standby_text);
+                            st.bump_status();
                         }
                     }
                     Ok(PluginMessage::FrameRgb24(rgb)) => {
@@ -708,6 +826,7 @@ fn worker_loop(
                         append_log(&state, format!("Plugin error: {err}"));
                         if let Ok(mut st) = state.lock() {
                             st.last_error = Some(err);
+                            st.bump_status();
                         }
                     }
                     Ok(PluginMessage::Exited) => {
@@ -735,6 +854,7 @@ fn worker_loop(
                             last_hb = Instant::now();
                             if let Ok(mut st) = state.lock() {
                                 st.stats = c.stats.clone();
+                                st.bump_stats();
                             }
                         }
                         Ok(None) => {
@@ -745,6 +865,7 @@ fn worker_loop(
                                     last_hb = Instant::now();
                                     if let Ok(mut st) = state.lock() {
                                         st.stats = c.stats.clone();
+                                        st.bump_stats();
                                     }
                                 }
                             }
@@ -765,6 +886,7 @@ fn worker_loop(
                     }
                     if let Ok(mut st) = state.lock() {
                         st.standby_text = Some(st_text);
+                        st.bump_status();
                     }
                     streaming_active = false;
                     standby_sent = true;
@@ -797,6 +919,7 @@ fn worker_loop(
             if let Ok(mut st) = state.lock() {
                 st.connected = false;
                 st.port_name = None;
+                st.bump_status();
             }
         }
 
@@ -811,4 +934,59 @@ fn worker_loop(
         let _ = c.disconnect();
     }
     remove_lock(&paths);
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn revisions_and_poll_ui_avoid_redundant_clones() {
+        let mut st = InnerState {
+            connected: false,
+            port_name: None,
+            active_plugin: Some("music".into()),
+            paused: false,
+            standby_text: None,
+            stats: StreamStats::default(),
+            last_error: None,
+            status_rev: 0,
+            stats_rev: 0,
+            frame_rev: 1,
+            log_rev: 0,
+            latest_rgb24: Some(vec![1, 2, 3]),
+            logs: VecDeque::new(),
+            show_window_requested: false,
+            app_config: AppConfig::default(),
+        };
+
+        st.push_log_line("hello".into());
+        assert_eq!(st.revisions().log_rev, 1);
+
+        // Skipping frame/logs when not wanted or already up to date avoids clones
+        let p0 = st.poll_ui(true, None, None);
+        assert!(p0.new_rgb24.is_none());
+        assert!(p0.new_logs.is_none());
+
+        let p1 = st.poll_ui(true, Some(1), Some(1));
+        assert!(p1.new_rgb24.is_none());
+        assert!(p1.new_logs.is_none());
+
+        // Requesting older revisions returns the updated payloads
+        let p2 = st.poll_ui(true, Some(0), Some(0));
+        assert_eq!(p2.new_rgb24.as_deref(), Some(&[1, 2, 3][..]));
+        assert_eq!(p2.new_logs.as_deref(), Some(&["hello".to_string()][..]));
+
+        // show_window_requested is peeked by revisions() and cleared by poll_ui()
+        st.show_window_requested = true;
+        assert!(st.revisions().show_window_requested);
+        assert!(st.revisions().show_window_requested);
+        assert!(st.poll_ui(true, None, None).show_window_requested);
+        assert!(!st.revisions().show_window_requested);
+
+        st.bump_status();
+        st.bump_stats();
+        assert_eq!(st.revisions().status_rev, 1);
+        assert_eq!(st.revisions().stats_rev, 1);
+    }
 }

@@ -66,3 +66,18 @@ powershell -ExecutionPolicy Bypass -File scripts/package_portable.ps1
 ```
 
 All dependencies are **pure Rust** (no C/C++ build scripts or WebView required), so the workspace builds cleanly on `x86_64-pc-windows-gnu` (as well as MSVC, macOS, and Linux).
+
+---
+
+## 5. UI Theme, Packaging & CI/CD Conventions
+
+- **GUI Visual Style (`iced` 0.14 `tiny-skia`):**
+  - Custom monochrome palette (`Theme::custom("QK80 Monochrome", ...)`, `#0A0B0D` background, `#FF4B3E` red accent) because `iced`'s built-in `Theme::Dark` injects purple/blue primary colors (`#5865F2`).
+  - Explicit `0px` square-corner style overrides on buttons, cards, `toggler`, `slider`, `pick_list`, and `scrollable`.
+  - Right-padded `padded_scrollable` gutter (12 px) prevents the 6 px scrollbar from overlapping card buttons.
+  - Window launches centered; custom icon (`app/assets/icon.ico`) is embedded via `winresource` in `build.rs` (works on both MSVC and MinGW `windres.exe`).
+  - Remembers the last active plugin in `data/config/app.json`.
+- **GitHub Actions Workflows (`.github/workflows/`):**
+  - `ci.yml` — Runs Python `pytest`, `scripts/build_registry.py --check`, and Rust `cargo test`.
+  - `publish-registry.yml` — Runs on `plugins/**` changes to `main`; packages deterministic plugin ZIPs to `registry-latest` and commits updated `registry.json` (`uv run --no-project --with pillow` to satisfy Ubuntu 24.04 PEP 668).
+  - `release-app.yml` — Runs **only** on `app/**`, `sdk/python/**`, `scripts/package_portable.ps1`, or `v*` tag changes (doc edits never trigger app releases); builds & publishes `qk80-live-portable-windows-x64.zip` using `shell: pwsh`.

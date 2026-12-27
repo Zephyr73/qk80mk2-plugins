@@ -15,16 +15,23 @@ jobs:
   publish:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
-      - uses: astral-sh/setup-uv@v5
+      - uses: actions/checkout@v7
+      - uses: astral-sh/setup-uv@v10.4.2
+        with:
+          enable-cache: true
       - name: Build plugin zips & registry.json
         run: uv run --no-project --with pillow python scripts/build_registry.py
-      - name: Upload plugin zips to registry-latest release
+      - name: Upload plugin zips to registry-latest asset release
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           if ! gh release view registry-latest >/dev/null 2>&1; then
-            gh release create registry-latest --title "Marketplace Registry Assets" --notes "Auto-generated plugin archives for QK80 MK2 Live Display."
+            gh release create registry-latest \
+              --latest=false \
+              --title "Marketplace Registry Assets" \
+              --notes "Auto-generated plugin archives fetched by the QK80 MK2 Live Display GUI Marketplace (users do not need to download these manually)."
+          else
+            gh release edit registry-latest --latest=false
           fi
           gh release upload registry-latest dist/*.zip --clobber
       - name: Commit updated registry.json

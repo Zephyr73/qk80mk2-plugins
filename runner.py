@@ -9,9 +9,9 @@ Examples:
     python runner.py --list
     python runner.py music --config
     python runner.py hello --preview scratch/hello.png
-    python runner.py music --preview scratch/music_midnight.png --set theme=midnight
+    python runner.py music --preview scratch/music_blue.png --set theme=blue
     python runner.py hello --usb --seconds 15
-    python runner.py music --usb --smtc --set theme=emerald --verbose
+    python runner.py music --usb --smtc --set theme=white --verbose
 """
 
 from __future__ import annotations

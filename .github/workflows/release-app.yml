@@ -4,11 +4,7 @@ on:
   push:
     branches: [main]
     paths:
-      - "app/**"
-      - "sdk/python/qk80_sdk/**"
-      - "scripts/package_portable.ps1"
-    tags:
-      - "v*"
+      - "app/Cargo.toml"
   workflow_dispatch:
 
 permissions:
@@ -16,31 +12,95 @@ permissions:
 
 jobs:
   build-windows:
+    name: Build, verify & publish Windows Portable App
     runs-on: windows-latest
     steps:
-      - uses: actions/checkout@v4
-      - uses: dtolnay/rust-toolchain@stable
-      - name: Run Rust workspace tests
-        run: cargo test --manifest-path app/Cargo.toml --workspace
-      - name: Build & package portable Windows bundle
-        shell: pwsh
-        run: ./scripts/package_portable.ps1
-      - name: Publish versioned release (on v* tag)
-        if: startsWith(github.ref, 'refs/tags/v')
-        uses: softprops/action-gh-release@v2
+      - uses: actions/checkout@v7
         with:
-          files: dist/qk80-live-portable-windows-x64.zip
-      - name: Update rolling app-latest release (on main push / manual run)
-        if: "!startsWith(github.ref, 'refs/tags/v')"
+          fetch-depth: 0
+
+      - uses: astral-sh/setup-uv@v10.4.2
+        with:
+          enable-cache: true
+
+      - name: Read & validate app version
+        id: ver
         shell: pwsh
         env:
-          GH_TOKEN: ${{ github.token }}
+          EVENT_NAME: ${{ github.event_name }}
         run: |
-          $ErrorActionPreference = "Continue"
-          gh release view app-latest *> $null
-          if ($LASTEXITCODE -ne 0) {
-            gh release create app-latest --title "QK80 MK2 Live Portable App (Latest)" --notes "Auto-built portable Windows bundle (qk80-app.exe + qk80.exe) whenever app code changes on main."
-            if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-          }
-          gh release upload app-latest dist/qk80-live-portable-windows-x64.zip --clobber
+          uv python install 3.12
+          uv run --no-project python -c @'
+          import os, subprocess, tomllib
+          from pathlib import Path
+
+          cargo = tomllib.loads(Path("app/Cargo.toml").read_text(encoding="utf-8"))
+          pyproj = tomllib.loads(Path("pyproject.toml").read_text(encoding="utf-8"))
+          ver = cargo["workspace"]["package"]["version"]
+          py_ver = pyproj["project"]["version"]
+          if ver != py_ver:
+              raise SystemExit(f"Version mismatch: app/Cargo.toml={ver!r} vs pyproject.toml={py_ver!r}")
+
+          tag = f"v{ver}"
+          tag_exists = (
+              subprocess.run(
+                  ["git", "rev-parse", "-q", "--verify", f"refs/tags/{tag}"],
+                  stdout=subprocess.DEVNULL,
+                  stderr=subprocess.DEVNULL,
+              ).returncode
+              == 0
+          )
+
+          should_release = "true"
+          if tag_exists and os.environ.get("EVENT_NAME") == "push":
+              print(f"::notice::Release tag {tag} already exists; skipping automatic release.")
+              should_release = "false"
+
+          with open(os.environ["GITHUB_OUTPUT"], "a", encoding="utf-8") as fh:
+              fh.write(f"version={ver}\n")
+              fh.write(f"tag={tag}\n")
+              fh.write(f"zip_name=qk80-live-v{ver}-windows-x64.zip\n")
+              fh.write(f"should_release={should_release}\n")
+          '@
+
+      - uses: dtolnay/rust-toolchain@stable
+        if: steps.ver.outputs.should_release == 'true'
+
+      - name: Run Rust workspace tests
+        if: steps.ver.outputs.should_release == 'true'
+        run: cargo test --manifest-path app/Cargo.toml --workspace
+
+      - name: Build & package portable Windows bundle
+        if: steps.ver.outputs.should_release == 'true'
+        shell: pwsh
+        run: ./scripts/package_portable.ps1
+
+      - name: Generate GitHub Release notes from CHANGELOG.md
+        if: steps.ver.outputs.should_release == 'true'
+        shell: pwsh
+        run: |
+          $notes = uv run --no-project python scripts/bump_version.py --release-notes "${{ steps.ver.outputs.version }}"
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          $sums = Get-Content -Path dist/SHA256SUMS.txt -Raw
+          @(
+            $notes
+            ""
+            "---"
+            ""
+            '### Checksums (`SHA256SUMS.txt`)'
+            '```text'
+            $sums.TrimEnd()
+            '```'
+          ) | Set-Content -Path release_notes.md -Encoding UTF8
+
+      - name: Publish versioned GitHub Release
+        if: steps.ver.outputs.should_release == 'true'
+        uses: softprops/action-gh-release@v3
+        with:
+          tag_name: ${{ steps.ver.outputs.tag }}
+          name: "QK80 MK2 Live Portable App ${{ steps.ver.outputs.tag }}"
+          body_path: release_notes.md
+          make_latest: "true"
+          files: |
+            dist/${{ steps.ver.outputs.zip_name }}
+            dist/SHA256SUMS.txt

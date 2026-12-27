@@ -1,7 +1,7 @@
 {
   "schema_version": 1,
   "repo": "Zephyr73/qk80mk2-plugins",
-  "generated_at": "2026-12-27T12:29:16Z",
+  "generated_at": "2026-12-27T21:18:32Z",
   "plugins": [
     {
       "id": "hello",
@@ -31,7 +31,7 @@
       "source_path": "plugins/hello",
       "preview_url": "https://raw.githubusercontent.com/Zephyr73/qk80mk2-plugins/main/plugins/hello/preview.png",
       "download_url": "https://github.com/Zephyr73/qk80mk2-plugins/releases/download/registry-latest/hello-1.0.0.zip",
-      "sha256": "ac192abda718e0bdc852e86035fbef0a766a108c72727c291089732e37ee4625"
+      "sha256": "27d18eb56c481006f1e48de851c21d9eaf646f2bbffbac9f8f3aa15698f6892c"
     },
     {
       "id": "music",
@@ -79,16 +79,24 @@
               "label": "Obsidian Red (Default)"
             },
             {
-              "value": "midnight",
-              "label": "Midnight Cyan"
+              "value": "blue",
+              "label": "Slate Blue"
             },
             {
-              "value": "emerald",
-              "label": "Emerald Green"
+              "value": "white",
+              "label": "Warm White"
             },
             {
-              "value": "amber",
-              "label": "Vintage Amber"
+              "value": "silver",
+              "label": "Anodized Silver"
+            },
+            {
+              "value": "pink",
+              "label": "Blush Pink"
+            },
+            {
+              "value": "tea",
+              "label": "Mocha Tea"
             }
           ]
         }
@@ -96,7 +104,7 @@
       "source_path": "plugins/music",
       "preview_url": "https://raw.githubusercontent.com/Zephyr73/qk80mk2-plugins/main/plugins/music/preview.png",
       "download_url": "https://github.com/Zephyr73/qk80mk2-plugins/releases/download/registry-latest/music-1.0.0.zip",
-      "sha256": "2073fe21ee480aae26169817ade525bb8507918a50fc190e99ab263e628ad09a"
+      "sha256": "7d31d0133d5a141c6654f0f328fd67c2527fa0f3e5e96ada5a910f57327818d0"
     },
     {
       "id": "pet",
@@ -171,7 +179,7 @@
       "source_path": "plugins/pet",
       "preview_url": "https://raw.githubusercontent.com/Zephyr73/qk80mk2-plugins/main/plugins/pet/preview.png",
       "download_url": "https://github.com/Zephyr73/qk80mk2-plugins/releases/download/registry-latest/pet-1.0.0.zip",
-      "sha256": "53758640b7550a52a1bb384d1d6355e842f768661eb93ffa862460a0d2ccad40"
+      "sha256": "cba47be5e3265f62fdbcfa2898609be9af7447ce7aa12268c0a17c6b6bea15b2"
     },
     {
       "id": "steam",
@@ -230,7 +238,7 @@
       "source_path": "plugins/steam",
       "preview_url": "https://raw.githubusercontent.com/Zephyr73/qk80mk2-plugins/main/plugins/steam/preview.png",
       "download_url": "https://github.com/Zephyr73/qk80mk2-plugins/releases/download/registry-latest/steam-1.0.0.zip",
-      "sha256": "f2484f803d938b973297720005802ca02e01ac63c5303e019838e9961555f280"
+      "sha256": "d88e556e519772d120d0b77479369cbd10535781f91f3b9b0157bbe6a447a55d"
     },
     {
       "id": "telemetry",
@@ -312,7 +320,7 @@
       "source_path": "plugins/telemetry",
       "preview_url": "https://raw.githubusercontent.com/Zephyr73/qk80mk2-plugins/main/plugins/telemetry/preview.png",
       "download_url": "https://github.com/Zephyr73/qk80mk2-plugins/releases/download/registry-latest/telemetry-1.0.0.zip",
-      "sha256": "21172443eb3c3327734629a8d1ff209147b40280b06a300620e8bf0664876f2f"
+      "sha256": "f1d97c221f155cae15f9fab5c82be499631cf8ddb65309edfed0a5afbe27f30c"
     },
     {
       "id": "ticker",
@@ -366,7 +374,7 @@
       "source_path": "plugins/ticker",
       "preview_url": "https://raw.githubusercontent.com/Zephyr73/qk80mk2-plugins/main/plugins/ticker/preview.png",
       "download_url": "https://github.com/Zephyr73/qk80mk2-plugins/releases/download/registry-latest/ticker-1.0.0.zip",
-      "sha256": "430be640d2b949bc256094fc54a650743f1ced64b0336db6901d19ce05973d04"
+      "sha256": "7fe2d43b3e637f408a17dd7d3d9649c7822c4385a52fb402c6a6945322e81576"
     },
     {
       "id": "volume",
@@ -439,7 +447,7 @@
       "source_path": "plugins/volume",
       "preview_url": "https://raw.githubusercontent.com/Zephyr73/qk80mk2-plugins/main/plugins/volume/preview.png",
       "download_url": "https://github.com/Zephyr73/qk80mk2-plugins/releases/download/registry-latest/volume-1.0.0.zip",
-      "sha256": "44c740d1aa97bf57e44c85c58834d112eeb8a952469d0044eda7547863538022"
+      "sha256": "810528cb6bb27bd17f07c9e34b0b9e87a45ce14b3ca08e63d0e765787b02c1df"
     },
     {
       "id": "weather",
@@ -526,7 +534,7 @@
       "source_path": "plugins/weather",
       "preview_url": "https://raw.githubusercontent.com/Zephyr73/qk80mk2-plugins/main/plugins/weather/preview.png",
       "download_url": "https://github.com/Zephyr73/qk80mk2-plugins/releases/download/registry-latest/weather-1.0.0.zip",
-      "sha256": "ca6a0c5ba007865ac0f92d6a2a05c0b972a54f8949b6b3646ab084f973958d94"
+      "sha256": "9d50b8ee8751528d13a771521ab028f619593d066d0bf8018fddaf491d0cba63"
     }
   ]
 }

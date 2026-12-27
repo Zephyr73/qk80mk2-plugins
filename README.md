@@ -2,7 +2,11 @@
 
 A lightweight, portable native host app (`qk80-app` + `qk80` CLI), Python plugin SDK (`qk80_sdk`), and GitHub-powered plugin Marketplace for the **QK80 MK2 `"Live"` custom firmware**.
 
-> **Prerequisite:** Flash **[qk80mk2-custom-firmware](https://github.com/Zephyr73/qk80mk2-custom-firmware)** once onto your keyboard and switch it to **Themes → Live**. Close `cfg.qwertykeys.com`, plug in via wired USB (`VID 0x514B / PID 0x4D02`), and stream live with **zero flash wear**.
+> **Ecosystem & Prerequisite:** **All plugins in this repository target the `"Live"` theme** (volatile SRAM streaming, **zero QSPI flash wear**, zero bricking risk).
+> - **[`qk80mk2-custom-firmware`](https://github.com/Zephyr73/qk80mk2-custom-firmware)** — Flash once onto your keyboard's AT32F435 display MCU and switch to **Themes → Live**.
+> - **[`qk80mk2`](https://github.com/Zephyr73/qk80mk2)** — Companion stock USB SDK & CLI, `PROTOCOL.md`, and complete dual-MCU `FIRMWARE.md` reference.
+>
+> Close `cfg.qwertykeys.com`, plug in via wired USB (`VID 0x514B / PID 0x4D02`), and stream live.
 
 ---
 
@@ -49,8 +53,8 @@ dist\portable\qk80.exe list
 dist\portable\qk80.exe ports
 dist\portable\qk80.exe market list
 dist\portable\qk80.exe run hello --seconds 15
-dist\portable\qk80.exe config music set theme=midnight
-dist\portable\qk80.exe preview music --set theme=emerald --out scratch/music_emerald.png
+dist\portable\qk80.exe config music set theme=blue
+dist\portable\qk80.exe preview music --set theme=white --out scratch/music_white.png
 dist\portable\qk80.exe run music --verbose
 ```
 
@@ -62,8 +66,8 @@ uv sync --extra all
 
 .venv\Scripts\python.exe runner.py --list
 .venv\Scripts\python.exe runner.py music --config
-.venv\Scripts\python.exe runner.py music --demo --preview scratch/music.png --set theme=amber
-.venv\Scripts\python.exe runner.py music --usb --smtc --set theme=midnight --verbose
+.venv\Scripts\python.exe runner.py music --demo --preview scratch/music.png --set theme=tea
+.venv\Scripts\python.exe runner.py music --usb --smtc --set theme=blue --verbose
 ```
 
 ---
@@ -103,8 +107,7 @@ AI coding agent entrypoints: [AGENTS.md](AGENTS.md), [CLAUDE.md](CLAUDE.md), [.g
 
 ## License & Attribution
 
-Licensed under the **[PolyForm Noncommercial License 1.0.0](LICENSE)**.
+Licensed under the **[MIT License](LICENSE)** (`Copyright (c) 2025-2026 Zephyr73`).
 
-- Free to use, fork, modify, and redistribute for **noncommercial purposes** (personal projects, hobby use, research, education, open-source tools).
-- Keep attribution (`Required Notice: Copyright (c) 2025-2026 Zephyr73`) and a copy/link of the license with any distributed copy or derivative.
-- Official QK80 MK2 stock firmware binaries are not included in this repository and remain the property of Qwertykeys.
+- You are free to use, fork, modify, distribute, and build on this project for any purpose (personal or commercial), provided you keep the copyright and license notice for attribution.
+- **Third-Party Notice:** Official QK80 MK2 stock firmware binaries are not included in this repository and remain the property of their respective copyright holders (Qwertykeys).

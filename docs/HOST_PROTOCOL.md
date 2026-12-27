@@ -86,7 +86,7 @@ The host spawns Python plugins via:
 
 2. **Live config update:**
    ```json
-   { "type": "config_update", "config": { "theme": "midnight" } }
+   { "type": "config_update", "config": { "theme": "blue" } }
    ```
    Validated against `config_schema` and delivered to `plugin.on_config_change(new_config)` on the render thread.
 

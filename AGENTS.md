@@ -5,15 +5,18 @@ Machine-actionable specification for AI coding agents building, modifying, or de
 ## 1. Repository Scope
 - Contains **Python plugins (`plugins/<id>/`), shared Python SDK (`sdk/python/qk80_sdk/`), Python streaming SDK (`live/`), portable native Rust host (`app/`), marketplace registry builder (`scripts/build_registry.py`), and tests (`tests/`)**.
 - **Do NOT add firmware C code, ARM linker scripts, vendor `.uf2`/`.bin` binaries, or Unicorn/Capstone dependencies here.**
-- Companion firmware repo: `https://github.com/Zephyr73/qk80mk2-custom-firmware`.
-- License: **PolyForm Noncommercial License 1.0.0** (`Required Notice: Copyright (c) 2025-2026 Zephyr73`).
+- Companion repos:
+  - `https://github.com/Zephyr73/qk80mk2-custom-firmware` — AT32F435 `"Live"` custom PLC firmware.
+  - `https://github.com/Zephyr73/qk80mk2` — stock USB SDK, `PROTOCOL.md`, and complete dual-MCU `FIRMWARE.md`.
+- **Plugin policy:** **All plugins MUST target the `"Live"` theme** (`IAMT` SRAM streaming, zero QSPI flash wear).
+- License: **MIT License** (`Copyright (c) 2025-2026 Zephyr73`).
 - Never commit personal absolute paths or secrets.
 
 ## 2. How to Add a New Python Plugin
 1. Copy `templates/python-starter/` to `plugins/<id>/` (folder name must match `plugin.json` `"id"`, matching `^[a-z0-9][a-z0-9_-]{0,47}$`).
 2. Edit `plugins/<id>/plugin.json` (`id`, `name`, `version`, `author`, `description`, `runtime: "python"`, `entry: "main.py"`, `class`, `default_fps`, `standby_text` ASCII `<= 62` B, `standby_timeout_s` `1..3600`, `dependencies`, `platforms`, `permissions`, `tags`, optional `config_schema`).
    - Supported `config_schema` types: `select`, `boolean`, `integer`, `number`, `string`, `secret`, `color`.
-   - Keep plugin configs intentionally minimal (e.g. `music` exposes **only** `theme`).
+   - Keep plugin configs intentionally minimal (e.g. `music` exposes **only** `theme`: `obsidian`, `blue`, `white`, `silver`, `pink`, `tea`).
 3. Edit `plugins/<id>/main.py` subclassing `LivePlugin` from `qk80_sdk`:
    - `on_config_change(config)` — applied before `on_start()` and live when updated via GUI/CLI.
    - `render(elapsed_s)` — return `320x172` `"RGB"` `PIL.Image` or `None` when idle.
@@ -47,10 +50,39 @@ Machine-actionable specification for AI coding agents building, modifying, or de
 - Do not enable `wgpu` on `iced` (keep `tiny-skia` for minimal binary size and RAM).
 - Windows: keep `#![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]` on `qk80-gui` and `CREATE_NO_WINDOW` (`0x08000000`) when spawning Python/`uv` subprocesses.
 
-## 7. Required Verification Commands
+## 7. Lessons Learned: What Works & What Doesn't
+- **Windows CDC `DTR`/`RTS`:** Rust `serialport` defaults `DTR` and `RTS` to `false` (unlike `pyserial`), causing `os error 121` semaphore timeouts on nRF52840 CDC unless explicitly set `write_data_terminal_ready(true)` & `write_request_to_send(true)`.
+- **SMTC track-switch flicker & COM errors:** Windows SMTC briefly yields empty metadata or throws transient WinRT COM errors during skips. Use a `10.0 s` grace buffer (`idle_grace_s = 10.0`), switch immediately when a new track arrives, and reset `_manager = None` on exception.
+- **`scripts/package_portable.ps1` quoting & locking:** Use single-quoted `@' ... '@` here-strings (in PowerShell 7 `pwsh`, `` `uv` `` inside `@" ... "@` fails as a Unicode escape `ParserError`). Stop any running `qk80-app.exe` before packaging to avoid file-lock errors.
+- **GitHub Actions pitfalls:** Ubuntu 24.04 (`ubuntu-latest`) rejects `uv pip install --system` (PEP 668) → use `uv run --no-project --with ...`. Windows (`windows-latest`) defaults to `pwsh` (not bash); do not hardcode `C:\msys64\ucrt64\bin` in CI `PATH`.
+- **`iced` 0.14 styling & lifetimes:** `Theme::Dark` leaks purple/blue (`#5865F2`) and rounded corners on `toggler`/`slider`/`pick_list`/`scrollable`. Use `Theme::custom(...)` + explicit `0px`-radius style overrides + `padded_scrollable` right gutter (12 px) so scrollbars never overlap buttons. Give `.theme()` closures explicit types or a named fn.
+- **Pure-Rust `zip` feature:** `zip = "2.2"` uses `features = ["deflate"]` (NOT `"deflate-flate2"`).
+- **PowerShell 5.1:** Never use `&&` or `||` — use `;` and check `$LASTEXITCODE`.
+- **High `pushed X` counter:** Totally harmless — frames go to volatile SRAM with zero QSPI flash wear.
+
+## 8. Required Verification Commands
 *(Shell note on Windows: PowerShell 5.1 does not support `&&` — use `;`.)*
 ```powershell
 .venv\Scripts\python.exe -m pytest -v
 .venv\Scripts\python.exe scripts/build_registry.py --check
+.venv\Scripts\python.exe scripts/bump_version.py --version
 cargo test --manifest-path app/Cargo.toml --workspace
 ```
+
+## 9. Automated Versioning & Release Policy (AI Harness Contract)
+The AI agent manages both independent release tracks automatically — **do NOT ask the user to manually create or push git tags.**
+
+- **Always check current versions first:** `.venv\Scripts\python.exe scripts/bump_version.py --version`.
+- **Track 1 — Marketplace Plugins (`plugins/<id>/`):**
+  - Each plugin has its own SemVer in `plugins/<id>/plugin.json` — completely decoupled from the GUI app version so users receive new/updated plugins without updating the app.
+  - When modifying an existing plugin, bump it via `.venv\Scripts\python.exe scripts/bump_version.py --plugin <id> <patch|minor|major>` (do **NOT** bump `app/Cargo.toml`).
+  - For a brand-new plugin, start at `"version": "1.0.0"` with a `320x172` `preview.png`.
+  - Verify with `scripts/build_registry.py --check` and `pytest -v`, then commit & push to `origin main`. `.github/workflows/publish-registry.yml` automatically packages `<id>-<version>.zip`, uploads to `registry-latest` (`--latest=false`), and updates `registry.json`.
+- **Track 2 — Portable Native App & SDK (`app/`, `sdk/python/qk80_sdk/`, `live/`, `scripts/package_portable.ps1`):**
+  - Source of truth: `app/Cargo.toml` (`[workspace.package] version`), mirrored in `pyproject.toml`.
+  - When committing/pushing changes that ship a new GUI/CLI/SDK release:
+    1. Run `.venv\Scripts\python.exe scripts/bump_version.py --app <patch|minor|major>`.
+    2. Add a matching `## [v<version>] - YYYY-MM-DD` section at the top of `CHANGELOG.md` and verify with `scripts/bump_version.py --release-notes`.
+    3. Verify with `pytest -v`, `scripts/build_registry.py --check`, and `cargo test --manifest-path app/Cargo.toml --workspace`.
+    4. Commit and push to `origin main`. Pushing the bumped `app/Cargo.toml` automatically triggers `.github/workflows/release-app.yml`, which builds `qk80-live-v<version>-windows-x64.zip` + `SHA256SUMS.txt`, creates tag `v<version>`, and publishes the **Latest** GitHub Release with `CHANGELOG.md` notes.
+- **Docs-only / CI-only / test-only commits:** do **NOT** bump `app/Cargo.toml` or plugin versions (only `ci.yml` runs).
