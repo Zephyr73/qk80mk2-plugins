@@ -1,0 +1,31 @@
+[project]
+name = "qk80mk2-plugins"
+version = "0.1.0"
+description = "Live display plugins, streaming SDK, and host runner for QK80 MK2 'Live' custom firmware"
+readme = "README.md"
+license = {text = "PolyForm-Noncommercial-1.0.0"}
+authors = [{name = "Zephyr73"}]
+requires-python = ">=3.11"
+dependencies = [
+    "pillow>=10.0.0",
+    "pyserial>=3.5",
+]
+
+[project.optional-dependencies]
+smtc = [
+    "winrt-Windows.Foundation>=3.0; sys_platform == 'win32'",
+    "winrt-Windows.Media.Control>=3.0; sys_platform == 'win32'",
+    "winrt-Windows.Storage.Streams>=3.0; sys_platform == 'win32'",
+]
+dev = [
+    "pytest>=8.0.0",
+]
+all = [
+    "pytest>=8.0.0",
+    "winrt-Windows.Foundation>=3.0; sys_platform == 'win32'",
+    "winrt-Windows.Media.Control>=3.0; sys_platform == 'win32'",
+    "winrt-Windows.Storage.Streams>=3.0; sys_platform == 'win32'",
+]
+
+[tool.setuptools.packages.find]
+include = ["live*", "plugins*"]
