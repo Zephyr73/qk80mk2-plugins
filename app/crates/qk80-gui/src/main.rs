@@ -14,7 +14,7 @@ use iced::widget::{
     text_input, toggler, Space,
 };
 use iced::{
-    window, Alignment, Background, Border, Color, Element, Font, Length, Pixels, Settings,
+    window, Alignment, Background, Border, Color, Element, Font, Length, Padding, Pixels, Settings,
     Subscription, Task, Theme,
 };
 use qk80_core::config_store::load_plugin_config;
@@ -154,6 +154,19 @@ fn main() -> iced::Result {
     res
 }
 
+const APP_ICON_PNG: &[u8] = include_bytes!("../../../assets/icon.png");
+
+fn load_icon_rgba(size: u32) -> Option<Vec<u8>> {
+    let img = image::load_from_memory(APP_ICON_PNG).ok()?;
+    let resized = img.resize_exact(size, size, image::imageops::FilterType::Lanczos3);
+    Some(resized.to_rgba8().into_raw())
+}
+
+fn load_window_icon() -> Option<window::Icon> {
+    let rgba = load_icon_rgba(64)?;
+    window::icon::from_rgba(rgba, 64, 64).ok()
+}
+
 fn build_tray_icon() -> Option<TrayBundle> {
     let menu = Menu::new();
     let open_item = MenuItem::new("Open QK80 Live", true, None);
@@ -163,33 +176,7 @@ fn build_tray_icon() -> Option<TrayBundle> {
     let _ = menu.append(&pause_item);
     let _ = menu.append(&quit_item);
 
-    // 32x32 monochrome badge icon with #FF4B3E red bar
-    let mut rgba = vec![0u8; 32 * 32 * 4];
-    for y in 0..32usize {
-        for x in 0..32usize {
-            let i = (y * 32 + x) * 4;
-            let in_box = (2..30).contains(&x) && (5..27).contains(&y);
-            let in_screen = (5..27).contains(&x) && (8..24).contains(&y);
-            let in_bar = (8..22).contains(&x) && (18..21).contains(&y);
-            if in_bar {
-                rgba[i] = 255;
-                rgba[i + 1] = 75;
-                rgba[i + 2] = 62;
-                rgba[i + 3] = 255;
-            } else if in_screen {
-                rgba[i] = 10;
-                rgba[i + 1] = 11;
-                rgba[i + 2] = 13;
-                rgba[i + 3] = 255;
-            } else if in_box {
-                rgba[i] = 64;
-                rgba[i + 1] = 68;
-                rgba[i + 2] = 76;
-                rgba[i + 3] = 255;
-            }
-        }
-    }
-
+    let rgba = load_icon_rgba(32)?;
     let icon = tray_icon::Icon::from_rgba(rgba, 32, 32).ok()?;
     let tray = TrayIconBuilder::new()
         .with_menu(Box::new(menu))
@@ -211,6 +198,7 @@ fn open_main_window() -> (window::Id, Task<Message>) {
         size: iced::Size::new(820.0, 540.0),
         min_size: Some(iced::Size::new(680.0, 440.0)),
         exit_on_close_request: false,
+        icon: load_window_icon(),
         ..window::Settings::default()
     };
     let (id, task) = window::open(settings);
@@ -919,7 +907,7 @@ impl App {
             Space::new().height(10),
             text("INSTALLED PLUGINS").size(11).color(TEXT_DIM),
             Space::new().height(6),
-            scrollable(list).style(sharp_scrollable_style).height(Length::Fill),
+            padded_scrollable(list),
         ]
         .into()
     }
@@ -964,7 +952,7 @@ impl App {
                     for field in &plugin.manifest.config_schema {
                         col = col.push(self.render_config_field(field));
                     }
-                    scrollable(col).style(sharp_scrollable_style).height(Length::Fill).into()
+                    padded_scrollable(col).into()
                 }
             } else {
                 text("Plugin not found").color(TEXT_DIM).into()
@@ -1178,7 +1166,7 @@ impl App {
             Space::new().height(6),
             sideload,
             Space::new().height(8),
-            scrollable(list).style(sharp_scrollable_style).height(Length::Fill),
+            padded_scrollable(list),
         ]
         .into()
     }
@@ -1368,7 +1356,7 @@ impl App {
             Space::new().height(10),
             text("SERVICE LOGS").size(11).color(TEXT_DIM),
             Space::new().height(4),
-            container(scrollable(logs_col).style(sharp_scrollable_style).height(Length::Fill))
+            container(padded_scrollable(logs_col))
                 .padding(8)
                 .width(Length::Fill)
                 .height(Length::Fill)
@@ -1554,6 +1542,26 @@ fn sharp_menu_style(_theme: &Theme) -> iced::widget::overlay::menu::Style {
         selected_background: Background::Color(ACCENT),
         shadow: iced::Shadow::default(),
     }
+}
+
+fn padded_scrollable<'a>(
+    content: impl Into<Element<'a, Message>>,
+) -> scrollable::Scrollable<'a, Message> {
+    let gutter = Padding {
+        top: 0.0,
+        right: 12.0,
+        bottom: 0.0,
+        left: 0.0,
+    };
+    scrollable(container(content).width(Length::Fill).padding(gutter))
+        .direction(scrollable::Direction::Vertical(
+            scrollable::Scrollbar::new()
+                .width(6)
+                .scroller_width(6)
+                .spacing(2),
+        ))
+        .style(sharp_scrollable_style)
+        .height(Length::Fill)
 }
 
 fn sharp_scrollable_style(theme: &Theme, status: scrollable::Status) -> scrollable::Style {
