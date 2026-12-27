@@ -1,16 +1,17 @@
-"""Single-active-plugin CLI host for the QK80 MK2 'Live' theme.
+"""Single-active-plugin Python CLI host for the QK80 MK2 'Live' theme.
 
-This runner implements the exact lifecycle a desktop GUI plugin host wraps:
-only one plugin feeds the keyboard at a time, heartbeats keep the display alive
-when pixels are unchanged, returning ``None`` switches to the screensaver clock,
-and exiting always sends ``op=0x02`` disconnect cleanly.
+This script is convenient for rapid Python plugin iteration and testing. For
+the full portable desktop experience (system tray, Marketplace, live config UI,
+and standalone CLI without requiring a local Python venv), use the native
+Rust app (``qk80`` / ``qk80-app``) in ``app/``.
 
 Examples:
     python runner.py --list
+    python runner.py music --config
     python runner.py hello --preview scratch/hello.png
-    python runner.py music --preview scratch/music.png --at 0.0
+    python runner.py music --preview scratch/music_midnight.png --set theme=midnight
     python runner.py hello --usb --seconds 15
-    python runner.py music --usb --smtc --seconds 0
+    python runner.py music --usb --smtc --set theme=emerald --verbose
 """
 
 from __future__ import annotations
@@ -19,24 +20,41 @@ import argparse
 import sys
 import time
 from pathlib import Path
+from typing import Any
 
-from live import CDCTransport, LiveCanvas
-from plugins import PLUGINS, LivePlugin, create_plugin
+_ROOT = Path(__file__).resolve().parent
+_SDK_DIR = _ROOT / "sdk" / "python"
+if _SDK_DIR.is_dir() and str(_SDK_DIR) not in sys.path:
+    sys.path.insert(0, str(_SDK_DIR))
+
+from live import CDCTransport, LiveCanvas  # noqa: E402
+from plugins import MANIFESTS, PLUGINS, LivePlugin, create_plugin  # noqa: E402
+from qk80_sdk.config import format_config_value, parse_cli_value, validate_and_merge_config  # noqa: E402
 
 HEARTBEAT_INTERVAL_S = 4.0
 
 
 def _build_parser() -> argparse.ArgumentParser:
     ap = argparse.ArgumentParser(description="Run a single QK80 MK2 'Live' display plugin")
-    ap.add_argument("plugin", nargs="?", help="Plugin name to run (see --list)")
-    ap.add_argument("--list", action="store_true", help="List all registered plugins and exit")
-    ap.add_argument("--preview", type=Path, help="Render one frame offline and save to PNG")
+    ap.add_argument("plugin", nargs="?", help="Plugin id to run (see --list)")
+    ap.add_argument("--list", action="store_true", help="List all discovered plugins and exit")
+    ap.add_argument("--config", action="store_true", help="Show plugin config_schema options and exit")
+    ap.add_argument(
+        "--set",
+        dest="overrides",
+        action="append",
+        default=[],
+        metavar="KEY=VALUE",
+        help="Override a config_schema option (repeatable)",
+    )
+    ap.add_argument("--preview", type=Path, help="Render one preview frame offline and save to PNG")
     ap.add_argument("--at", type=float, default=0.8, help="Elapsed timestamp (s) used with --preview")
     ap.add_argument("--usb", action="store_true", help="Stream live over USB CDC to the keyboard")
     ap.add_argument("--port", type=str, default=None, help="Serial port (e.g. COM4); auto-detected if omitted")
     ap.add_argument("--seconds", type=float, default=0.0, help="Run duration in seconds (0 = until Ctrl+C)")
     ap.add_argument("--fps", type=float, default=None, help="Override plugin default FPS")
-    ap.add_argument("--smtc", action="store_true", help="Enable Windows SMTC live media mode (music plugin)")
+    ap.add_argument("--smtc", action="store_true", help="Force Windows SMTC mode (music plugin)")
+    ap.add_argument("--demo", action="store_true", help="Force demo track mode (music plugin)")
     ap.add_argument("--verbose", action="store_true", help="Log every pushed frame rect, op, size, and latency")
     return ap
 
@@ -44,8 +62,52 @@ def _build_parser() -> argparse.ArgumentParser:
 def _list_plugins() -> None:
     print("Available QK80 MK2 Live plugins:")
     for name in sorted(PLUGINS):
-        cls = PLUGINS[name]
-        print(f"  {name:<12}  {cls.default_fps:>4.1f} fps  {cls.description}")
+        manifest = MANIFESTS[name]
+        fps = manifest.get("default_fps", PLUGINS[name].default_fps)
+        ver = manifest.get("version", "0.0.0")
+        desc = manifest.get("description", PLUGINS[name].description)
+        print(f"  {name:<12}  v{ver:<6}  {fps:>4.1f} fps  {desc}")
+
+
+def _print_config_schema(name: str) -> None:
+    manifest = MANIFESTS[name]
+    schema = manifest.get("config_schema", [])
+    print(f"Config options for '{name}' (v{manifest.get('version', '0.0.0')}):")
+    if not schema:
+        print("  (none)")
+        return
+    for field in schema:
+        key = field["key"]
+        ftype = field["type"]
+        default = format_config_value(field, field["default"])
+        label = field.get("label", key)
+        desc = field.get("description", "")
+        print(f"  {key:<16}  [{ftype}] default={default!r}  — {label}")
+        if desc:
+            print(f"    {desc}")
+        if ftype == "select":
+            opts = [
+                f"{o['value']} ({o.get('label', o['value'])})" if isinstance(o, dict) else str(o)
+                for o in field.get("options", [])
+            ]
+            print(f"    choices: {', '.join(opts)}")
+        if ftype in ("integer", "number") and ("min" in field or "max" in field):
+            print(f"    range: {field.get('min', '-inf')} .. {field.get('max', '+inf')}")
+
+
+def _parse_overrides(schema: list[dict[str, Any]], pairs: list[str]) -> dict[str, Any]:
+    by_key = {f["key"]: f for f in schema}
+    parsed: dict[str, Any] = {}
+    for item in pairs:
+        if "=" not in item:
+            raise ValueError(f"Expected KEY=VALUE for --set, got {item!r}")
+        key, raw_val = item.split("=", 1)
+        key = key.strip()
+        if key not in by_key:
+            valid = ", ".join(sorted(by_key)) or "(none)"
+            raise ValueError(f"Unknown config key {key!r}. Valid keys: {valid}")
+        parsed[key] = parse_cli_value(by_key[key], raw_val)
+    return validate_and_merge_config(schema, parsed, strict_unknown=True)
 
 
 def _stream_plugin(plugin: LivePlugin, args: argparse.Namespace) -> None:
@@ -123,19 +185,38 @@ def main() -> int:
         ap.print_help()
         return 1
 
-    kwargs: dict = {}
-    if args.plugin.strip().lower() == "music" and args.smtc:
-        kwargs["use_smtc"] = True
+    key = args.plugin.strip().lower()
+    if key not in PLUGINS:
+        print(f"Unknown plugin {args.plugin!r}. Available: {', '.join(sorted(PLUGINS))}", file=sys.stderr)
+        return 1
 
-    plugin = create_plugin(args.plugin, **kwargs)
+    if args.config:
+        _print_config_schema(key)
+        return 0
+
+    schema = MANIFESTS[key].get("config_schema", [])
+    try:
+        config = _parse_overrides(schema, args.overrides)
+    except ValueError as exc:
+        print(f"Config error: {exc}", file=sys.stderr)
+        return 2
+
+    kwargs: dict[str, Any] = {}
+    if key == "music":
+        if args.smtc:
+            kwargs["use_smtc"] = True
+        elif args.demo:
+            kwargs["use_smtc"] = False
+
+    plugin = create_plugin(key, config=config, **kwargs)
 
     if not args.preview and not args.usb:
-        ap.error("Specify --preview <out.png> and/or --usb (or --list).")
+        ap.error("Specify --preview <out.png> and/or --usb (or --list / --config).")
 
     if args.preview:
         args.preview.parent.mkdir(parents=True, exist_ok=True)
         with plugin:
-            img = plugin.render(args.at)
+            img = plugin.render_preview(args.at)
         if img is None:
             print(f"Plugin '{plugin.name}' returned None (standby) at t={args.at:.2f}s.", file=sys.stderr)
             return 2

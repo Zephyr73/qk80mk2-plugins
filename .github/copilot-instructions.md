@@ -1,16 +1,11 @@
-# GitHub Copilot Instructions — QK80 MK2 Live Display Plugins
+# GitHub Copilot Instructions — QK80 MK2 Live Display Platform
 
 Follow **[AGENTS.md](../AGENTS.md)** as the primary specification.
 
 ## Essential Rules
-- This repo is **plugins, streaming SDK (`live/`), and CLI host (`runner.py`) only** — do not add firmware code, vendor binaries, or Unicorn/Capstone dependencies.
-- Subclass `LivePlugin` ([`plugins/base.py`](../plugins/base.py)), return `320x172` `"RGB"` `PIL.Image` (or `None` for standby clock), and register in [`plugins/__init__.py`](../plugins/__init__.py).
-- For any user-supplied text, use a multilingual TTF/TTC `cmap` fallback chain (see `FontChain` in [`plugins/music_player.py`](../plugins/music_player.py)) to avoid `□` tofu boxes.
-- `IAMT` wire invariants (full spec in [`docs/PLUGIN_GUIDE.md`](../docs/PLUGIN_GUIDE.md)):
-  - USB CDC `VID 0x514B / PID 0x4D02` (`115200 8N1`, 64-byte zero-padded packets: `0xE0`/`0xE1`/`0xE2`).
-  - Outer 20-byte header: `magic=b"IAMT"`, `version=20`, `hdr_size=20`, `outer_w=320`, `outer_h=173` (**never 0**), `hdr_u16`, `reserved=0`.
-  - Send the first `0xE1` packet as **header-only** (`off=0, len=20`), then `inner` from `off=20` in `<= 56`-byte chunks (`BE32` offset).
-  - Inner 12-byte header: `<HHHHBBH` (`x, y, w, h, op, seq, crc16`), CRC-16/CCITT-FALSE over `[0..9] + payload`.
-  - Opcodes: `0x00` raw RGB565 LE, `0x01` strict LZO1X (exact `0x11 0x00 0x00` EOF), `0x02` disconnect, `0x03` heartbeat, `0x04` standby config.
-  - Partial `op=0x01` rects (`w < 320`): enforce `align4(12 + comp_len) + w*h*2 <= 114,688`.
-- Verify changes with `.venv\Scripts\python.exe -m pytest -v` and `.venv\Scripts\python.exe runner.py <plugin> --preview scratch/<plugin>.png`.
+- This repo contains plugins (`plugins/<id>/`), Python SDK (`sdk/python/qk80_sdk/`), Python streaming SDK (`live/`), portable native Rust host (`app/`), and Marketplace tooling (`scripts/build_registry.py`). Do NOT add firmware code, vendor binaries, or Unicorn/Capstone dependencies.
+- New plugins go in `plugins/<id>/` with `plugin.json`, `main.py`, and exact `320x172` `preview.png`. Subclass `LivePlugin` from `qk80_sdk`, implement `render()` and deterministic `render_preview()`, and use `FontChain`/`MarqueeRenderer` for user-supplied text.
+- Do not hand-edit `registry.json` — run `scripts/build_registry.py` (or let CI update it on push to `main`).
+- Keep `IAMT` wire invariants intact in both `live/` and `app/crates/qk80-core/` (`outer_w=320, outer_h=173`, header-only first `0xE1` packet, strict LZO1X `0x11 0x00 0x00` EOF, partial rect staging check, `op=0x02` disconnect on exit).
+- Keep Rust dependencies pure-Rust (`x86_64-pc-windows-gnu` compatible, `iced` `tiny-skia` without `wgpu`).
+- Verify with `.venv\Scripts\python.exe -m pytest -v`, `.venv\Scripts\python.exe scripts/build_registry.py --check`, and `cargo test --manifest-path app/Cargo.toml --workspace`.

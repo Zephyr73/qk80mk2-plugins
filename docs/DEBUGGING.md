@@ -1,137 +1,117 @@
-# Debugging & Testing Plugins
+# Debugging & Testing
 
-This guide shows how to test, profile, and troubleshoot QK80 MK2 `"Live"` plugins — starting offline with **zero hardware**, then moving to live USB streaming.
+How to test, profile, and troubleshoot QK80 MK2 `"Live"` plugins and the portable native app (`qk80` / `qk80-app`).
 
 ---
 
-## 1. Visual Preview (Zero Hardware)
-
-Always render a preview PNG first and inspect layout, contrast, margins, clipping, and Unicode glyphs:
+## 1. Visual Previews (Zero Hardware)
 
 ```powershell
-# Render a single timestamp
+# Using the Python dev runner
 .venv\Scripts\python.exe runner.py hello --preview scratch/hello.png --at 0.8
-.venv\Scripts\python.exe runner.py music --preview scratch/music.png --at 0.0
+.venv\Scripts\python.exe runner.py music --demo --preview scratch/music_obsidian.png --at 0.0
+.venv\Scripts\python.exe runner.py music --demo --preview scratch/music_midnight.png --set theme=midnight --at 0.0
+
+# Using the native Rust CLI (identical output via qk80_sdk.bridge)
+app\target\release\qk80.exe preview music --set theme=emerald --out scratch/cli_music.png
 ```
 
-**What to check on the 320×172 PNG:**
-- **No clipped text or overlapping elements** (remember the actual LCD is tiny — prefer bold, high-contrast typography at `>= 12 px`).
-- **No `□` tofu boxes** when rendering Japanese, Korean, Chinese, Cyrillic, Thai, Indic, accented Latin, or symbols.
-- **Marquee animation:** render two timestamps (e.g. `--at 0.0` and `--at 3.5`) for long titles to verify full rotation and clean edge fades.
-- **RGB565 banding:** very soft dark gradients may step slightly on hardware after `r>>3, g>>2, b>>3` truncation.
+Check the `320×172` PNG for:
+- No clipped text or overlapping elements.
+- No `□` tofu boxes on Japanese, Korean, Chinese, Cyrillic, Thai, Indic, accented Latin, or symbols.
+- Clean marquee rotation across two timestamps (e.g. `--at 0.0` and `--at 3.5`).
+- Minimal RGB565 banding on dark gradients.
 
 ---
 
-## 2. Automated Unit & Mock-Serial Protocol Tests
-
-Run the full zero-hardware test suite:
+## 2. Automated Tests
 
 ```powershell
+# Python unit, config_schema, theme, bridge subprocess, and mock-serial tests
 .venv\Scripts\python.exe -m pytest -v
+
+# Validate all plugin folders, manifests, and 320x172 preview.png files
+.venv\Scripts\python.exe scripts/build_registry.py --check
+
+# Rust core unit tests (CRC-16, strict LZO1X roundtrip, IAMT framing, dirty-rect, zip-slip, config)
+cargo test --manifest-path app/Cargo.toml --workspace
 ```
-
-`tests/test_plugins.py` uses an in-memory `FakeMasterSerial` to verify:
-- Plugin registry and `320×172` RGB output shapes.
-- Multilingual `FontChain` rendering & marquee rotation.
-- Exact `IAMT` `0xE0` / `0xE1` / `0xE2` framing, including the critical header-only first `0xE1` packet and `outer_w=320, outer_h=173`.
-- Dirty-rect diffing, identical-frame deduplication, `op=0x03` heartbeat, `op=0x04` standby config, and `op=0x02` disconnect.
-- CRC-16/CCITT-FALSE check vector (`0x29B1`).
-
-Copy the `FakeMasterSerial` pattern from [tests/test_plugins.py](../tests/test_plugins.py) when testing your own plugin or alternate-language framing implementation.
 
 ---
 
-## 3. Profiling Wire Size, Dirty Rects & Latency
-
-Pass `--verbose` to `runner.py` to log every pushed frame:
+## 3. Profiling Wire Size & Latency
 
 ```powershell
+# Python runner
 .venv\Scripts\python.exe runner.py music --usb --smtc --verbose
+
+# Native Rust CLI
+app\target\release\qk80.exe run music --verbose
 ```
 
-Example output:
-```text
-[   0.0s] rect=(0, 0, 320, 172) op=0x01 wire=18432 B (312.4 ms)
-[   0.5s] rect=(140, 38, 166, 28) op=0x01 wire= 1488 B ( 31.0 ms)
-[   1.0s] rect=(140, 108, 166, 12) op=0x01 wire=  624 B ( 18.2 ms)
-```
-
-- **Full frame too slow (> 600 ms)?** Darken/simplify noisy background textures so LZO1X compresses harder.
-- **Every tick pushes `(0, 0, 320, 172)`?** Something changes on the whole canvas every frame (timestamp jitter, random grain, or floating-point blur rounding). Freeze static layers and only redraw changed widgets.
-- **Uncompressed (`op=0x00`) dominating small rects?** That's expected and optimal for tiny rects (`< 1 KB`) where raw is smaller than LZO1X overhead.
+- **Full frame too slow (> 600 ms)?** Darken/simplify noisy textures so LZO1X compresses harder.
+- **Every tick pushes `(0, 0, 320, 172)`?** Freeze static layers so only changing widgets diff.
+- **Uncompressed (`op=0x00`) on tiny rects (< 1 KB)?** Expected and optimal.
 
 ---
 
 ## 4. Debugging USB CDC Connections
 
-List detected serial ports and verify VID/PID `0x514B / 0x4D02`:
-
 ```powershell
+# Using qk80 CLI
+app\target\release\qk80.exe ports
+
+# Or Python
 .venv\Scripts\python.exe -c "from serial.tools import list_ports; print([(p.device, hex(p.vid or 0), hex(p.pid or 0), p.description) for p in list_ports.comports()])"
 ```
 
-If `list_ports` does not show `0x514b / 0x4d02`:
-- Ensure the keyboard is in **wired USB mode** (not Bluetooth or 2.4 GHz).
-- Use a direct USB port if a hub drops CDC packets.
-- Close `cfg.qwertykeys.com` or any other serial monitor holding the COM port.
-- Try specifying `--port COM4` (or `/dev/ttyACM0` on Linux, `/dev/cu.usbmodem*` on macOS).
+If `0x514B / 0x4D02` is missing:
+- Switch the keyboard to **wired USB mode** (not Bluetooth / 2.4 GHz).
+- Close `cfg.qwertykeys.com` or any serial monitor holding the COM port.
+- Use a direct USB port instead of an unpowered hub.
+- Pass `--port COM4` (Windows), `/dev/ttyACM0` (Linux), or `/dev/cu.usbmodem*` (macOS).
 
 ---
 
-## 5. Debugging Windows SMTC (`music --smtc`)
+## 5. Debugging Windows SMTC (`music`)
 
-Make sure Windows WinRT packages are installed:
+Ensure WinRT dependencies are installed:
 ```powershell
 uv sync --extra smtc
 ```
-
-Quick diagnostic command to list all active Windows media sessions:
+Inspect active Windows media sessions:
 ```powershell
 .venv\Scripts\python.exe -c "import asyncio; from winrt.windows.media.control import GlobalSystemMediaTransportControlsSessionManager as M; async def f(): m = await M.request_async(); print([(s.source_app_user_model_id, s.get_playback_info().playback_status) for s in m.get_sessions()]); asyncio.run(f())"
 ```
-
-- `WindowsSmtcReader` prefers any session in `PLAYING` state over paused tabs.
-- If a browser tab does not appear, confirm it is actively outputting media (some embedded players don't register with OS media controls).
-- If album art is missing or `16:9`, `WindowsSmtcReader` center-crops thumbnails to square and falls back to generated horizon artwork when unavailable.
+- `MusicPlayerPlugin` prefers any session in `PLAYING` state over paused tabs.
+- When no media session exists, `render()` returns `None` so the host switches cleanly to the big-clock screensaver.
 
 ---
 
-## 6. Optional: Testing in the Unicorn Emulator (Companion Firmware Repo)
+## 6. Debugging the `qk80_sdk.bridge` Subprocess
 
-If you want to verify how your plugin looks on the actual AT32F435 firmware **without touching hardware**, clone [`qk80mk2-custom-firmware`](https://github.com/Zephyr73/qk80mk2-custom-firmware), build `build/qk80mk2_plc_live.bin`, and stream your `LivePlugin.render()` output via `EmulatorTransport`:
-
-```python
-from emu import QK80PLCEmulator
-from emu.machine import KEY_SCR_HOME
-from live import EmulatorTransport, LiveCanvas
-from plugins import create_plugin
-
-emu = QK80PLCEmulator(fw_path="path/to/qk80mk2_plc_live.bin")
-emu.boot()
-emu.run_ms(1200, step_ms=100, insns_per_step=300_000)
-for _ in range(4):
-    emu.press_key(*KEY_SCR_HOME)
-    emu.run_ms(400, step_ms=100, insns_per_step=300_000)
-
-plugin = create_plugin("hello")
-with plugin, LiveCanvas(EmulatorTransport(emu, pump_ms=120)) as canvas:
-    canvas.push(plugin.render(0.8))
-emu.save_screenshot("scratch/emu_lcd.png")
-```
-
-*(Note: `live/transport.py` includes `EmulatorTransport` only for this optional workflow; the plugins repo never imports `emu` or `unicorn` unless you explicitly construct `EmulatorTransport`.)*
+- Any `print()` output inside a plugin is automatically redirected to `stderr` so it shows up in `qk80-app` → **Settings → Service Logs** (or `[plugin] ...` in `qk80 run`) without corrupting binary frames.
+- Test a plugin through the exact same bridge used by the native app:
+  ```powershell
+  app\target\release\qk80.exe preview ./plugins/my-plugin --out scratch/test.png
+  ```
 
 ---
 
-## 7. Common Symptoms & Fixes
+## 7. Optional: Testing in the Unicorn Emulator
+
+Clone [`qk80mk2-custom-firmware`](https://github.com/Zephyr73/qk80mk2-custom-firmware), build `build/qk80mk2_plc_live.bin`, and pass `EmulatorTransport(emu)` to `LiveCanvas` from `live/`. The plugins repo never imports `emu` or `unicorn` directly.
+
+---
+
+## 8. Common Symptoms & Fixes
 
 | Symptom | Cause & Fix |
 |---|---|
-| `PermissionError` / `could not open port` | `cfg.qwertykeys.com` or another app holds the COM port. Close it and retry. |
-| `serial port not found` | Keyboard unplugged or in wireless mode. Switch to wired USB. |
-| `IAMT header rejected (0xEE)` | Outer header `hdr[4:6] != 20` or magic is not `b"IAMT"`. |
-| Keyboard hangs/resets on `0xE0`/`0xE1` | Custom client sent `outer_w=0` or `outer_h=0` (Master `udiv` by zero). Always send `320, 173`. |
-| `op=0x02`/`0x03` silently ignored | Custom client merged `inner` into the first `0xE1` packet. First `0xE1` MUST be `off=0, len=20` (outer header only). |
-| Screen reverts to clock every 10 s | Neither frames nor `op=0x03` heartbeats were sent within `standby_timeout_s`. |
-| `op=0x01` frame silently dropped | CRC-16 mismatch, out-of-bounds rect, missing `0x11 0x00 0x00` EOF, or partial-rect staging budget exceeded. |
-| Data streams OK, screen stays on `Default` | Switch keyboard to **Themes → Live** (or press the hardware theme button to reach theme 5). |
+| `PermissionError` / port busy | `cfg.qwertykeys.com` or another instance holds the COM port. Close it. |
+| `serial port not found` | Switch keyboard to wired USB mode. |
+| `IAMT header rejected (0xEE)` | Outer header `version != 20` or magic is not `b"IAMT"`. |
+| Keyboard resets on `0xE0`/`0xE1` | Custom client sent `outer_w=0` or `outer_h=0`. Always send `320, 173`. |
+| `op=0x02`/`0x03` ignored | Custom client merged `inner` into first `0xE1`. First `0xE1` MUST be `off=0, len=20`. |
+| Screen reverts to clock every 10 s | Neither frames nor `op=0x03` heartbeats sent within `standby_timeout_s`. |
+| Data streams OK, screen stays on `Default` | Switch keyboard to **Themes → Live**. |

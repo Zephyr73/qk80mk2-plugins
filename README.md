@@ -1,120 +1,97 @@
-# QK80 MK2 — Live Display Plugins
+# QK80 MK2 — Live Display Platform, Plugins & Portable App
 
-PC-side plugins, standalone streaming SDK (`live/`), and single-active-plugin CLI host (`runner.py`) for the **QK80 MK2 `"Live"` custom firmware**.
+A lightweight, portable native host app (`qk80-app` + `qk80` CLI), Python plugin SDK (`qk80_sdk`), and GitHub-powered plugin Marketplace for the **QK80 MK2 `"Live"` custom firmware**.
 
-> **Prerequisite:** This repository contains **plugins only** (no firmware binaries, no C compiler, no Unicorn emulator). Flash the companion custom firmware once onto your keyboard first:
->
-> **[QK80 MK2 Live Display Custom Firmware (`qk80mk2-custom-firmware`)](https://github.com/Zephyr73/qk80mk2-custom-firmware)**
+> **Prerequisite:** Flash **[qk80mk2-custom-firmware](https://github.com/Zephyr73/qk80mk2-custom-firmware)** once onto your keyboard and switch it to **Themes → Live**. Close `cfg.qwertykeys.com`, plug in via wired USB (`VID 0x514B / PID 0x4D02`), and stream live with **zero flash wear**.
 
-Once the firmware is installed, switch the keyboard to **Themes → Live** (or cycle with the hardware theme button), close `cfg.qwertykeys.com`, and stream any plugin over USB CDC with **zero flash wear** — just like an AIO cooler screen.
+---
+
+## Key Features
+
+- **Tiny Portable Native App (Rust + `iced` `tiny-skia`)** — No Electron, no Chromium, no WebView bloat. Closing the window leaves only a minimal system tray icon running the USB service.
+- **100% CLI & GUI Parity (`qk80.exe` + `qk80-app.exe`)** — Use the GUI tray app (with optional Windows login startup) **or** run standalone commands straight from PowerShell without any background service.
+- **Live GitHub Marketplace** — Fetches `registry.json` from this repo, caches `320×172` previews, verifies `SHA-256` digests, and installs/updates plugins with **no app update required**.
+- **Schema-Driven Plugin Configs** — Plugin developers declare `config_schema` in `plugin.json`; both the GUI and CLI auto-generate controls with live hot-reload (e.g. `music` theme switching).
+- **Isolated Python Plugins (`qk80_sdk`)** — Crashes never take down the keyboard host, stray `print()` calls never corrupt frames, and multilingual TTF/TTC `FontChain` + carousel marquee utilities are built right in.
 
 ---
 
 ## Included Plugins
 
-| Plugin | Default FPS | Description |
-|---|---:|---|
-| `hello` | `4.0` | Minimal starter clock with animated pulse bar ([plugins/hello_live.py](plugins/hello_live.py)) |
-| `music` | `4.0` | Now-playing card with 108×108 album art, glowing dotted progress bar, multilingual TTF/TTC `FontChain`, MP3-style carousel marquee, and live Windows SMTC support (`--smtc`) ([plugins/music_player.py](plugins/music_player.py)) |
-
-### Planned / Community Plugin Ideas
-The host model displays **one live feed at a time** — ideal for wrapping with a desktop GUI app (PySide6, Qt, Electron, Tauri, etc.):
-- Steam now-playing game & playtime
-- Live weather card
-- Windows per-app volume mixer / VU meter
-- Stock / crypto ticker
-- Tamagotchi virtual pet
-- PC CPU/GPU/RAM telemetry
+| Plugin | Default FPS | Config | Description |
+|---|---:|---|---|
+| `hello` | `4.0` | — | Minimal starter clock with animated pulse bar ([plugins/hello](plugins/hello)) |
+| `music` | `4.0` | `theme` (`obsidian`, `midnight`, `emerald`, `amber`) | Now-playing card with 108×108 album art, glowing dotted progress bar, multilingual `FontChain`, carousel marquee & Windows SMTC ([plugins/music](plugins/music)) |
 
 ---
 
 ## Quick Start
 
-### 1. Prerequisites
-- Python **3.11+** and [uv](https://docs.astral.sh/uv/) (recommended) or `pip`
-- QK80 MK2 flashed with [`qk80mk2-custom-firmware`](https://github.com/Zephyr73/qk80mk2-custom-firmware) and set to **Themes → Live**
-- Wired USB connection (`VID 0x514B / PID 0x4D02`) with `cfg.qwertykeys.com` closed
+### Option A — Portable Native App (`qk80-app.exe` & `qk80.exe`)
+Users have two choices (no pre-built `.exe` binaries are committed to git):
+1. **Download the portable ZIP** from **GitHub Releases** (`app-latest` or a `v*` release) — unzip anywhere and double-click `qk80-app.exe`.
+2. **Or build from source yourself:**
+```powershell
+# Build & package portable Windows bundle (dist/qk80-live-portable-windows-x64.zip)
+powershell -ExecutionPolicy Bypass -File scripts/package_portable.ps1
 
-### 2. Install
+# Launch native GUI + system tray (or pass --tray to start minimized)
+dist\portable\qk80-app.exe
+
+# Or use the standalone CLI (no GUI or background service required)
+dist\portable\qk80.exe list
+dist\portable\qk80.exe ports
+dist\portable\qk80.exe market list
+dist\portable\qk80.exe run hello --seconds 15
+dist\portable\qk80.exe config music set theme=midnight
+dist\portable\qk80.exe preview music --set theme=emerald --out scratch/music_emerald.png
+dist\portable\qk80.exe run music --verbose
+```
+
+### Option B — Python Developer Setup (Rapid Plugin Iteration)
 ```powershell
 git clone https://github.com/Zephyr73/qk80mk2-plugins.git
 cd qk80mk2-plugins
 uv sync --extra all
-```
-*(Or with plain `pip`: `python -m venv .venv` and `.venv\Scripts\pip install -e ".[all]"`. On macOS/Linux, omit Windows SMTC deps with `uv sync --extra dev`.)*
 
-### 3. Run a Plugin
-```powershell
-# List registered plugins
 .venv\Scripts\python.exe runner.py --list
-
-# Render an offline preview PNG (no keyboard required)
-.venv\Scripts\python.exe runner.py hello --preview scratch/hello.png
-.venv\Scripts\python.exe runner.py music --preview scratch/music.png --at 0.0
-
-# Stream live to the keyboard over USB CDC
-.venv\Scripts\python.exe runner.py hello --usb --seconds 15
-.venv\Scripts\python.exe runner.py music --usb --smtc --verbose
+.venv\Scripts\python.exe runner.py music --config
+.venv\Scripts\python.exe runner.py music --demo --preview scratch/music.png --set theme=amber
+.venv\Scripts\python.exe runner.py music --usb --smtc --set theme=midnight --verbose
 ```
 
 ---
 
-## Build a Plugin in 3 Steps
+## Contribute a Plugin in 3 Steps
 
-1. **Create `plugins/my_plugin.py`** subclassing `LivePlugin` from [plugins/base.py](plugins/base.py):
-   ```python
-   from PIL import Image, ImageDraw
-   from live import LCD_HEIGHT, LCD_WIDTH
-   from plugins.base import LivePlugin
+No manual registry editing required — just add a folder and open a PR!
 
-
-   class MyPlugin(LivePlugin):
-       name = "my_plugin"
-       description = "Short one-line description"
-       default_fps = 2.0
-       standby_text = "MyPlugin paused"
-
-       def render(self, elapsed_s: float) -> Image.Image | None:
-           img = Image.new("RGB", (LCD_WIDTH, LCD_HEIGHT), (10, 11, 13))
-           ImageDraw.Draw(img).text((24, 72), f"t = {elapsed_s:.1f}s", fill=(255, 255, 255))
-           return img
-   ```
-   Return `None` whenever there is no active data — `runner.py` automatically sends `op=0x04` standby text + `op=0x02` disconnect so the keyboard shows its pure-black big-clock screensaver.
-
-2. **Register it** in [plugins/__init__.py](plugins/__init__.py) (`PLUGINS["my_plugin"] = MyPlugin`).
-
-3. **Preview & test** with zero hardware risk:
+1. **Copy the starter template:** `templates/python-starter/` → `plugins/<your-id>/`
+2. **Edit `plugin.json` and `main.py`**, and render your **`320×172` `preview.png`**:
    ```powershell
-   .venv\Scripts\python.exe runner.py my_plugin --preview scratch/my_plugin.png
+   .venv\Scripts\python.exe runner.py <your-id> --preview plugins/<your-id>/preview.png
+   ```
+3. **Validate & test:**
+   ```powershell
+   .venv\Scripts\python.exe scripts/build_registry.py --check
    .venv\Scripts\python.exe -m pytest -v
    ```
 
----
-
-## Documentation & AI Agent Guides
-
-- **[docs/PLUGIN_GUIDE.md](docs/PLUGIN_GUIDE.md)** — Full Python `LivePlugin` + `LiveCanvas` SDK reference, 320×172 UI/font/marquee best practices, and the complete **language-agnostic `IAMT` wire protocol spec** (Rust, C#, TypeScript, Go, C++).
-- **[docs/DEBUGGING.md](docs/DEBUGGING.md)** — Offline previews, wire-size profiling, mock-serial testing, USB CDC & Windows SMTC troubleshooting, and optional Unicorn emulator testing.
-- **AI coding agent instructions** (for vibe-coding new plugins cleanly in any harness):
-  - [AGENTS.md](AGENTS.md) — Universal spec (Antigravity, Codex, Cursor, Windsurf, Amp, Jules, etc.)
-  - [CLAUDE.md](CLAUDE.md) — Claude Code entrypoint
-  - [.github/copilot-instructions.md](.github/copilot-instructions.md) — GitHub Copilot entrypoint
+When merged to `main`, GitHub Actions automatically zips your plugin, computes its `SHA-256`, and updates `registry.json` so every user sees it in the Marketplace immediately.
 
 ---
 
-## Repository Layout
+## Documentation
 
-```text
-live/              Standalone streaming SDK (LiveCanvas, LZO1X, IAMT framing, CDCTransport)
-plugins/
-  base.py          LivePlugin abstract base class & lifecycle contract
-  hello_live.py    Minimal starter clock plugin
-  music_player.py  Now-playing card w/ album art, FontChain, marquee & Windows SMTC
-  __init__.py      Plugin registry (PLUGINS dict + create_plugin)
-runner.py          Single-active-plugin CLI host (foundation for a future desktop GUI)
-tests/             Zero-hardware unit & mock-serial protocol tests
-docs/              PLUGIN_GUIDE.md and DEBUGGING.md
-```
+| Guide | Contents |
+|---|---|
+| **[docs/CONTRIBUTING.md](docs/CONTRIBUTING.md)** | Complete step-by-step developer guide for contributing plugins & PR checklist |
+| **[docs/HOST_PROTOCOL.md](docs/HOST_PROTOCOL.md)** | `plugin.json` manifest, `config_schema`, `stdin`/`stdout` bridge, and `registry.json` specs |
+| **[docs/APP_ARCHITECTURE.md](docs/APP_ARCHITECTURE.md)** | Portable Rust app (`qk80-core`, `qk80-cli`, `qk80-gui`), IPC, portable mode & build |
+| **[docs/PLUGIN_GUIDE.md](docs/PLUGIN_GUIDE.md)** | `qk80_sdk` API, 320×172 UI/multilingual best practices, and `IAMT` wire protocol spec |
+| **[docs/DEBUGGING.md](docs/DEBUGGING.md)** | Previews, tests, wire-size profiling, USB CDC, Windows SMTC, and troubleshooting |
+
+AI coding agent entrypoints: [AGENTS.md](AGENTS.md), [CLAUDE.md](CLAUDE.md), [.github/copilot-instructions.md](.github/copilot-instructions.md).
 
 ---
 
@@ -124,6 +101,4 @@ Licensed under the **[PolyForm Noncommercial License 1.0.0](LICENSE)**.
 
 - Free to use, fork, modify, and redistribute for **noncommercial purposes** (personal projects, hobby use, research, education, open-source tools).
 - Keep attribution (`Required Notice: Copyright (c) 2025-2026 Zephyr73`) and a copy/link of the license with any distributed copy or derivative.
-- Commercial / for-profit use requires separate permission from the author.
-
-Official QK80 MK2 stock firmware binaries are not included in this repository and remain the property of Qwertykeys.
+- Official QK80 MK2 stock firmware binaries are not included in this repository and remain the property of Qwertykeys.

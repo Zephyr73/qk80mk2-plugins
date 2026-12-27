@@ -1,0 +1,18 @@
+[package]
+name = "qk80-gui"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[[bin]]
+name = "qk80-app"
+path = "src/main.rs"
+
+[dependencies]
+anyhow = "1.0"
+iced = { version = "0.14", default-features = false, features = ["tiny-skia", "image", "tokio"] }
+image = { version = "0.25", default-features = false, features = ["png", "jpeg"] }
+qk80-core = { path = "../qk80-core" }
+serde_json = "1.0"
+tokio = { version = "1", features = ["rt-multi-thread", "time", "sync"] }
+tray-icon = "0.21"

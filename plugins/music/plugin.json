@@ -1,0 +1,51 @@
+{
+  "id": "music",
+  "name": "Music Player",
+  "version": "1.0.0",
+  "author": "Zephyr73",
+  "description": "Now-playing card with album art, multilingual fonts, marquee & Windows SMTC",
+  "runtime": "python",
+  "entry": "main.py",
+  "class": "MusicPlayerPlugin",
+  "default_fps": 4.0,
+  "standby_text": "No media playing",
+  "standby_timeout_s": 10,
+  "dependencies": [
+    "pillow>=10.0.0"
+  ],
+  "platform_dependencies": {
+    "windows": [
+      "winrt-Windows.Foundation>=3.0",
+      "winrt-Windows.Media.Control>=3.0",
+      "winrt-Windows.Storage.Streams>=3.0"
+    ]
+  },
+  "platforms": [
+    "windows"
+  ],
+  "permissions": [
+    "media"
+  ],
+  "tags": [
+    "music",
+    "media",
+    "smtc",
+    "themes"
+  ],
+  "config_schema": [
+    {
+      "key": "theme",
+      "type": "select",
+      "label": "Theme",
+      "description": "Color palette for the now-playing display",
+      "group": "Appearance",
+      "default": "obsidian",
+      "options": [
+        { "value": "obsidian", "label": "Obsidian Red (Default)" },
+        { "value": "midnight", "label": "Midnight Cyan" },
+        { "value": "emerald", "label": "Emerald Green" },
+        { "value": "amber", "label": "Vintage Amber" }
+      ]
+    }
+  ]
+}

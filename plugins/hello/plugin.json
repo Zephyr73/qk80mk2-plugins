@@ -1,0 +1,27 @@
+{
+  "id": "hello",
+  "name": "Hello Live Clock",
+  "version": "1.0.0",
+  "author": "Zephyr73",
+  "description": "Minimal starter clock with animated progress bar",
+  "runtime": "python",
+  "entry": "main.py",
+  "class": "HelloLivePlugin",
+  "default_fps": 4.0,
+  "standby_text": "hello paused",
+  "standby_timeout_s": 10,
+  "dependencies": [
+    "pillow>=10.0.0"
+  ],
+  "platforms": [
+    "windows",
+    "macos",
+    "linux"
+  ],
+  "permissions": [],
+  "tags": [
+    "clock",
+    "starter"
+  ],
+  "config_schema": []
+}

@@ -1,0 +1,56 @@
+{
+  "id": "my-plugin",
+  "name": "My Starter Plugin",
+  "version": "0.1.0",
+  "author": "YourName",
+  "description": "Short one-line description shown in the Marketplace and CLI",
+  "runtime": "python",
+  "entry": "main.py",
+  "class": "MyStarterPlugin",
+  "default_fps": 1.0,
+  "standby_text": "MyPlugin paused",
+  "standby_timeout_s": 10,
+  "dependencies": [
+    "pillow>=10.0.0"
+  ],
+  "platforms": [
+    "windows",
+    "macos",
+    "linux"
+  ],
+  "permissions": [],
+  "tags": [
+    "starter"
+  ],
+  "config_schema": [
+    {
+      "key": "theme",
+      "type": "select",
+      "label": "Accent Theme",
+      "description": "Choose the accent color",
+      "group": "Appearance",
+      "default": "blue",
+      "options": [
+        { "value": "blue", "label": "Blue" },
+        { "value": "green", "label": "Green" },
+        { "value": "coral", "label": "Coral" }
+      ]
+    },
+    {
+      "key": "label",
+      "type": "string",
+      "label": "Header Label",
+      "description": "Text shown at the top of the screen",
+      "group": "Display",
+      "default": "HELLO WORLD"
+    },
+    {
+      "key": "show_uptime",
+      "type": "boolean",
+      "label": "Show Uptime",
+      "description": "Toggle the elapsed timer line",
+      "group": "Display",
+      "default": true
+    }
+  ]
+}

@@ -1,0 +1,152 @@
+# Host ↔ Plugin Protocol & Manifest Specification
+
+This document defines the exact contracts between the native host (`qk80` / `qk80-app`), plugin packages (`plugins/<id>/`), and the Marketplace catalog (`registry.json`).
+
+---
+
+## 1. Plugin Folder Contract (`plugins/<id>/`)
+
+Required files:
+- `plugin.json` — manifest metadata, runtime, dependencies, and optional `config_schema`
+- `main.py` — entry module (or binary path when `runtime == "executable"`)
+- `preview.png` — exact **`320×172`** RGB/RGBA thumbnail for the Marketplace
+
+Optional files:
+- `README.md` — usage notes and config docs
+- `assets/` — icons, sprites, or fonts bundled with the plugin
+
+---
+
+## 2. `plugin.json` Manifest Schema
+
+| Field | Type | Required | Description |
+|---|---|---:|---|
+| `id` | `string` | yes | Lowercase `^[a-z0-9][a-z0-9_-]{0,47}$`. Must match folder name. |
+| `name` | `string` | yes | Human-readable display title. |
+| `version` | `string` | yes | Semver version (e.g. `"1.0.0"`). |
+| `author` | `string` | yes | Author handle or name. |
+| `description` | `string` | yes | Short one-line description shown in Marketplace & CLI. |
+| `runtime` | `"python" \| "executable"` | yes | `"python"` runs via `qk80_sdk.bridge`; `"executable"` reserved for native binaries. |
+| `entry` | `string` | yes | Relative path to entry file (e.g. `"main.py"`). |
+| `class` | `string` | no | Exact `LivePlugin` subclass name in `entry` (recommended). |
+| `default_fps` | `number` | no | Target FPS (`0.05..30.0`, default `2.0`). |
+| `standby_text` | `string` | no | ASCII idle message `<= 62` bytes (default `"Live paused"`). |
+| `standby_timeout_s` | `integer` | no | Firmware idle timeout `1..3600` (default `10`). |
+| `dependencies` | `string[]` | no | Cross-platform pip specifiers (e.g. `["pillow>=10.0.0"]`). |
+| `platform_dependencies` | `object` | no | Map of `"windows" \| "macos" \| "linux"` → extra pip specifiers. |
+| `platforms` | `string[]` | no | Supported OS tags (`["windows", "macos", "linux"]`). |
+| `permissions` | `string[]` | no | Declared capability hints (e.g. `["media"]`, `["network"]`). |
+| `tags` | `string[]` | no | Search/filter keywords for the Marketplace. |
+| `config_schema` | `ConfigField[]` | no | Declarative user settings rendered by both GUI and CLI. |
+
+### `ConfigField` Object
+```json
+{
+  "key": "theme",
+  "type": "select",
+  "label": "Theme",
+  "description": "Color palette for the now-playing display",
+  "group": "Appearance",
+  "default": "obsidian",
+  "options": [
+    { "value": "obsidian", "label": "Obsidian Red (Default)" }
+  ],
+  "min": 0,
+  "max": 100,
+  "step": 1
+}
+```
+Supported `type` values: `"select"`, `"boolean"`, `"integer"`, `"number"`, `"string"`, `"secret"`, `"color"`.
+
+---
+
+## 3. Host ↔ Plugin `stdin` / `stdout` Protocol (`qk80_sdk.bridge`)
+
+The host spawns Python plugins via:
+- Local dev repo `.venv` (when running inside a checkout)
+- `uv run --quiet --no-project --python >=3.11 --with <deps> ... python -u -m qk80_sdk.bridge`
+- System `python`/`python3` fallback
+
+**`stdout` safety invariant:** Before importing any plugin module, `bridge.py` captures `sys.stdout.buffer` (set to `O_BINARY` on Windows) and redirects `sys.stdout = sys.stderr`. Stray `print()` calls inside plugins appear in daemon logs and never corrupt binary frames.
+
+### Host → Plugin (`stdin`, newline-delimited UTF-8 JSON)
+
+1. **Initial handshake (always first line):**
+   ```json
+   {
+     "type": "init",
+     "plugin_dir": "/path/to/plugins/music",
+     "config": { "theme": "obsidian" },
+     "fps": null,
+     "preview": false,
+     "at": 0.8
+   }
+   ```
+   When `"preview": true`, the bridge calls `render_preview(at)`, emits one `FRAME_RGB24` or `IDLE` packet, calls `on_stop()`, and exits `0`.
+
+2. **Live config update:**
+   ```json
+   { "type": "config_update", "config": { "theme": "midnight" } }
+   ```
+   Validated against `config_schema` and delivered to `plugin.on_config_change(new_config)` on the render thread.
+
+3. **Graceful stop:**
+   ```json
+   { "type": "stop" }
+   ```
+   Stops the render loop, calls `plugin.on_stop()`, and exits `0`.
+
+### Plugin → Host (`stdout`, binary framed)
+
+Every message starts with a **12-byte little-endian header**:
+```text
+offset  size  field        value
+0       4     magic        b"QK80"
+4       1     msg_type     0x01..0x05
+5       3     reserved     0x00, 0x00, 0x00
+8       4     payload_len  u32 LE (<= 2,000,000)
+```
+
+| `msg_type` | Name | Payload |
+|---|---|---|
+| `0x01` | `READY` | UTF-8 JSON `{"name", "fps", "standby_text", "standby_timeout_s"}` |
+| `0x02` | `FRAME_RGB24` | Exact `320 × 172 × 3 = 165,120` raw RGB24 bytes |
+| `0x03` | `IDLE` | UTF-8 JSON `{"standby_text", "standby_timeout_s"}` |
+| `0x04` | `ERROR` | UTF-8 JSON `{"message"}` |
+| `0x05` | `LOG` | UTF-8 JSON `{"level", "message"}` |
+
+---
+
+## 4. Marketplace Registry Schema (`registry.json`)
+
+Auto-generated by `scripts/build_registry.py` on push to `main`:
+```json
+{
+  "schema_version": 1,
+  "repo": "Zephyr73/qk80mk2-plugins",
+  "generated_at": "2026-12-27T11:49:00Z",
+  "plugins": [
+    {
+      "id": "music",
+      "name": "Music Player",
+      "version": "1.0.0",
+      "author": "Zephyr73",
+      "description": "...",
+      "runtime": "python",
+      "default_fps": 4.0,
+      "standby_text": "No media playing",
+      "standby_timeout_s": 10,
+      "platforms": ["windows"],
+      "permissions": ["media"],
+      "tags": ["music", "media", "smtc", "themes"],
+      "dependencies": ["pillow>=10.0.0"],
+      "platform_dependencies": { "windows": ["..."] },
+      "config_schema": [ ... ],
+      "source_path": "plugins/music",
+      "preview_url": "https://raw.githubusercontent.com/Zephyr73/qk80mk2-plugins/main/plugins/music/preview.png",
+      "download_url": "https://github.com/Zephyr73/qk80mk2-plugins/releases/download/registry-latest/music-1.0.0.zip",
+      "sha256": "<hex sha256 of zip>"
+    }
+  ]
+}
+```

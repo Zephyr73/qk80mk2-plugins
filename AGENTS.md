@@ -1,66 +1,56 @@
-# AGENTS.md — QK80 MK2 Live Display Plugins
+# AGENTS.md — QK80 MK2 Live Display Platform
 
-Machine-actionable specification for AI coding agents building, modifying, or debugging plugins in this repository.
+Machine-actionable specification for AI coding agents building, modifying, or debugging plugins or the portable native host app in this repository.
 
 ## 1. Repository Scope
-- **This repository is plugins & PC host only** (`live/`, `plugins/`, `runner.py`, `tests/`).
+- Contains **Python plugins (`plugins/<id>/`), shared Python SDK (`sdk/python/qk80_sdk/`), Python streaming SDK (`live/`), portable native Rust host (`app/`), marketplace registry builder (`scripts/build_registry.py`), and tests (`tests/`)**.
 - **Do NOT add firmware C code, ARM linker scripts, vendor `.uf2`/`.bin` binaries, or Unicorn/Capstone dependencies here.**
 - Companion firmware repo: `https://github.com/Zephyr73/qk80mk2-custom-firmware`.
-- Runtime dependencies are strictly minimal: `pillow` + `pyserial` (optional Windows `winrt-*` for SMTC, `pytest` for dev).
 - License: **PolyForm Noncommercial License 1.0.0** (`Required Notice: Copyright (c) 2025-2026 Zephyr73`).
 - Never commit personal absolute paths or secrets.
 
 ## 2. How to Add a New Python Plugin
-1. Create `plugins/<name>.py` defining a subclass of `LivePlugin` from `plugins/base.py`:
-   - Set class attributes:
-     - `name: str` (unique lowercase key)
-     - `description: str` (one-line summary)
-     - `default_fps: float` (`0.5–1.0` dashboards, `4.0–8.0` marquee/bars, `<= 15.0` sprites)
-     - `standby_text: str` (ASCII, `<= 62` bytes)
-     - `standby_timeout_s: int = 10` (`1..3600`)
-   - Implement `render(self, elapsed_s: float) -> Image.Image | None`:
-     - Must return a `320x172` `"RGB"` `PIL.Image.Image`, **or `None`** when idle so the host shows the screensaver clock.
-     - Keep static background regions pixel-identical between frames so `LiveCanvas` sends tiny dirty rects.
-     - Do **not** block on slow network calls on every frame — poll on a background thread or rate-limit with `time.monotonic()`.
-   - Override `on_start()` / `on_stop()` for external resources (sockets, audio/SMTC readers, threads).
-   - Override `standby_message()` if the idle text changes dynamically.
-2. Register the class in `plugins/__init__.py` inside `PLUGINS`.
-3. Add a unit test in `tests/test_plugins.py` asserting:
-   - Registry lookup and instantiation via `create_plugin("<name>")`.
-   - `render()` output is `(320, 172)` `"RGB"` (or `None` when idle).
-   - Dynamic/text edge cases (long strings, non-Latin characters, zero/missing data) do not crash.
+1. Copy `templates/python-starter/` to `plugins/<id>/` (folder name must match `plugin.json` `"id"`, matching `^[a-z0-9][a-z0-9_-]{0,47}$`).
+2. Edit `plugins/<id>/plugin.json` (`id`, `name`, `version`, `author`, `description`, `runtime: "python"`, `entry: "main.py"`, `class`, `default_fps`, `standby_text` ASCII `<= 62` B, `standby_timeout_s` `1..3600`, `dependencies`, `platforms`, `permissions`, `tags`, optional `config_schema`).
+   - Supported `config_schema` types: `select`, `boolean`, `integer`, `number`, `string`, `secret`, `color`.
+   - Keep plugin configs intentionally minimal (e.g. `music` exposes **only** `theme`).
+3. Edit `plugins/<id>/main.py` subclassing `LivePlugin` from `qk80_sdk`:
+   - `on_config_change(config)` — applied before `on_start()` and live when updated via GUI/CLI.
+   - `render(elapsed_s)` — return `320x172` `"RGB"` `PIL.Image` or `None` when idle.
+   - `render_preview(elapsed_s)` — return a deterministic offline `320x172` frame (no internet/OS state required).
+   - Never block `render()` on slow network I/O.
+4. Generate `plugins/<id>/preview.png` (exact `320x172` RGB/RGBA).
+5. `plugins/__init__.py` and `scripts/build_registry.py` discover folders automatically — **do NOT hand-edit `registry.json`**.
+6. Add unit tests in `tests/test_plugins.py`.
 
 ## 3. UI & Multilingual Conventions
-- Target display: **`320x172` RGB565 LE** (dark backgrounds like `#0A0B0D` or `#000000` compress best with LZO1X).
-- **Any user-supplied text** (song titles, game names, headlines, usernames) MUST use a font fallback chain with TTF/TTC `cmap` lookup (reuse the `FontChain` + `_read_ttf_cmap` pattern in `plugins/music_player.py`) so Japanese, Korean, Chinese, Cyrillic, Thai, Indic, Vietnamese, and symbols never render as `□` tofu boxes.
-- **Long single-line text** should use a cached MP3-player carousel marquee with dwell-and-loop and soft edge fades (see `MusicPlayerPlugin._draw_marquee_text`).
-- **Keep `live/` clean:** reuse `LiveCanvas`, `CDCTransport`, `LCD_WIDTH`, `LCD_HEIGHT`.
+- Target display: **`320x172` RGB565 LE** (dark backgrounds like `#0A0B0D` compress best with LZO1X).
+- Use `FontChain` + `MarqueeRenderer` from `qk80_sdk` for any user-supplied text so CJK, Cyrillic, Thai, Indic, Vietnamese, and symbols never render as `□` tofu boxes.
+- Keep static background regions pixel-identical between frames for tiny dirty-rect updates.
 
-## 4. Non-Negotiable `IAMT` Wire Protocol Invariants
-*(Follow these verbatim if writing a non-Python client in Rust, C#, TypeScript, Go, or C++ — full spec in `docs/PLUGIN_GUIDE.md`.)*
+## 4. Non-Negotiable `IAMT` Wire Protocol Invariants (Python `live/` & Rust `qk80-core`)
 - USB CDC: `VID 0x514B`, `PID 0x4D02`, `115200 8N1`, fixed **64-byte zero-padded** packets (`0xE0` info, `0xE1` buffer, `0xE2` cancel).
-- Outer 20-byte header (`<4sHHIHHHH`, little-endian):
-  - `magic = b"IAMT"`
-  - `version_hdr = 20` (Master rejects with `0xEE` if `!= 20`)
-  - `hdr_size = 20`
-  - `total_size = 20 + len(inner)`
-  - `outer_w = 320`, `outer_h = 173` (**NEVER `0`** — Master `v1.1.1` divides by `outer_w * outer_h * 2`)
-  - `hdr_u16 = len(compressed)` for `op=0x01`, `len(payload)` for `op=0x04`, else `0`
-  - `reserved = 0`
-- **CRITICAL Master `v1.1.1` quirk:** the **first `0xE1` packet MUST contain ONLY the 20-byte outer header** (`offset = 0`, `len = 20`), followed by `inner` bytes starting at `offset = 20` in `<= 56`-byte chunks (`offset` encoded as **big-endian** `uint32`). Verify echo when `resp[22] != 0`. Send `0xE2` on abort/error.
-- Inner 12-byte header (`<HHHHBBH`, little-endian): `x, y, w, h, op, seq, crc16` where `crc16` is CRC-16/CCITT-FALSE (poly `0x1021`, init `0xFFFF`, `"123456789" -> 0x29B1`) over bytes `[0..9] + payload`.
-- Opcodes: `0x00` raw RGB565 LE (`w*h*2` B), `0x01` strict LZO1X (exact `0x11 0x00 0x00` EOF, exact `w*h*2` output), `0x02` disconnect, `0x03` heartbeat, `0x04` standby config (`u16_le timeout_s` `1..3600` + ASCII `<= 62` B).
-- Staging buffer is `114,688 B`: always enforce `12 + len(payload) <= 114,688`, and for partial `op=0x01` rects (`w < 320`) enforce `align4(12 + len(comp)) + (w * h * 2) <= 114,688`.
-- Host lifecycle: send `op=0x03` heartbeat every `~4 s` when nothing changed; **always** send `op=0x02` disconnect on exit.
+- Outer 20-byte header (`<4sHHIHHHH`, LE): `magic=b"IAMT"`, `version=20`, `hdr_size=20`, `total_size=20+len(inner)`, `outer_w=320`, `outer_h=173` (**NEVER `0`**), `hdr_u16`, `reserved=0`.
+- **CRITICAL Master `v1.1.1` quirk:** first `0xE1` packet MUST contain **ONLY the 20-byte outer header** (`offset=0, len=20`), followed by `inner` starting at `offset=20` in `<= 56`-byte chunks (`offset` encoded BE32). Verify echo when `resp[22] != 0`. Send `0xE2` on error.
+- Inner 12-byte header (`<HHHHBBH`, LE): `x, y, w, h, op, seq, crc16` (CRC-16/CCITT-FALSE, poly `0x1021`, init `0xFFFF`, `"123456789" -> 0x29B1`).
+- Opcodes: `0x00` raw RGB565 LE, `0x01` strict LZO1X (exact `0x11 0x00 0x00` EOF), `0x02` disconnect, `0x03` heartbeat, `0x04` standby config.
+- Partial `op=0x01` rects (`w < 320`): enforce `align4(12 + len(comp)) + (w * h * 2) <= 114,688`.
+- Host lifecycle: send `op=0x03` heartbeat every `~4 s` when unchanged; **always** send `op=0x02` disconnect on exit.
 
-## 5. Required Verification Commands
+## 5. Host ↔ Plugin Bridge (`qk80_sdk.bridge`)
+- Capture `sys.stdout.buffer` (`O_BINARY` on Windows) and redirect `sys.stdout = sys.stderr` **before** importing plugin code.
+- `stdin`: newline-delimited JSON (`init`, `config_update`, `stop`).
+- `stdout`: 12-byte header `b"QK80" + msg_type(u8) + 3x0 + payload_len(u32 LE)` (`0x01` READY, `0x02` FRAME_RGB24 `165,120` B, `0x03` IDLE, `0x04` ERROR, `0x05` LOG).
+
+## 6. Rust Portable App (`app/`)
+- Pure-Rust dependencies only (must build cleanly on `x86_64-pc-windows-gnu` without MSVC Build Tools).
+- Do not enable `wgpu` on `iced` (keep `tiny-skia` for minimal binary size and RAM).
+- Windows: keep `#![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]` on `qk80-gui` and `CREATE_NO_WINDOW` (`0x08000000`) when spawning Python/`uv` subprocesses.
+
+## 7. Required Verification Commands
 *(Shell note on Windows: PowerShell 5.1 does not support `&&` — use `;`.)*
 ```powershell
 .venv\Scripts\python.exe -m pytest -v
-.venv\Scripts\python.exe runner.py --list
-.venv\Scripts\python.exe runner.py <plugin_name> --preview scratch/<plugin_name>.png
+.venv\Scripts\python.exe scripts/build_registry.py --check
+cargo test --manifest-path app/Cargo.toml --workspace
 ```
-Before finishing a new plugin:
-1. Run `pytest -v` and confirm all tests pass.
-2. Render a `--preview` PNG into `scratch/` and visually inspect it (layout, clipping, contrast, Unicode glyphs).
-3. If USB hardware is connected, test with `runner.py <plugin_name> --usb --seconds 10 --verbose`.
