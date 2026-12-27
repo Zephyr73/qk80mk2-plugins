@@ -56,7 +56,7 @@ This guide covers building plugins in **Python** (with `qk80_sdk`) and implement
 ### Python Streaming SDK (`live/`)
 Runtime dependencies: **`Pillow`** and **`pyserial`** only. Used by `runner.py` and available if you want to embed streaming inside a standalone Python tool:
 - `CDCTransport(port=None, *, ser=None, baud=115200, timeout=2.0)`
-- `LiveCanvas(transport, *, auto_disconnect=True, prefer_lzo=True, keyframe_interval_s=5.0, full_rect_threshold=0.35)` — periodic self-healing full-frame keyframes + large-rect promotion so the screen recovers cleanly after exiting the keyboard Menu or switching themes
+- `LiveCanvas(transport, *, auto_disconnect=True, prefer_lzo=True, keyframe_interval_s=0.0, full_rect_threshold=0.35)` — dirty-rect diffing + large-rect full promotion (periodic keyframes are off by default / opt-in; firmware preserves `g_live_canvas` across Menu open/close)
 - `canvas.invalidate()` — clears cached frame state so the next `push()` sends a full `320×172` frame
 - `lzo1x_compress(data: bytes) -> bytes`
 - `crc16_ccitt_false(data: bytes) -> int`
