@@ -110,7 +110,7 @@ class LiveCanvas:
         *,
         auto_disconnect: bool = True,
         prefer_lzo: bool = True,
-        keyframe_interval_s: float = 5.0,
+        keyframe_interval_s: float = 0.0,
         full_rect_threshold: float = 0.35,
     ) -> None:
         self.transport = transport
