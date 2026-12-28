@@ -48,6 +48,9 @@ Inside `data/`:
 - `plugins/<id>/` — installed marketplace/sideloaded plugins
 - `cache/registry.json`, `cache/registry.etag`, `cache/previews/`
 - `runtime/sdk/qk80_sdk/` — auto-extracted embedded Python SDK
+- `runtime/uv.exe` — bundled Astral `uv` binary (included in portable ZIP; no system Python required)
+- `runtime/python/` — `uv`-managed portable Python installation (downloaded on first plugin run)
+- `runtime/uv-cache/` — `uv` wheel/environment cache (kept strictly inside `./data/`)
 - `daemon.lock` — ephemeral `{pid, port, token}` for single-instance & CLI↔GUI IPC
 
 ---
@@ -61,7 +64,8 @@ cargo test --manifest-path app/Cargo.toml --workspace
 # Build optimized release binaries (opt-level = "z", LTO, stripped)
 cargo build --release --manifest-path app/Cargo.toml
 
-# Create portable Windows ZIP in dist/qk80-live-portable-windows-x64.zip
+# Create portable Windows ZIP in dist/qk80-live-v<version>-windows-x64.zip
+# (bundles uv.exe from PATH into data/runtime/uv.exe)
 powershell -ExecutionPolicy Bypass -File scripts/package_portable.ps1
 ```
 

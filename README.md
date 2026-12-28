@@ -39,10 +39,10 @@ A lightweight, portable native host app (`qk80-app` + `qk80` CLI), Python plugin
 
 ### Option A — Portable Native App (`qk80-app.exe` & `qk80.exe`)
 Users have two choices (no pre-built `.exe` binaries are committed to git):
-1. **Download the portable ZIP** from **GitHub Releases** (`app-latest` or a `v*` release) — unzip anywhere and double-click `qk80-app.exe`.
-2. **Or build from source yourself:**
+1. **Download the portable ZIP** (`qk80-live-v<version>-windows-x64.zip`) from **GitHub Releases** — unzip anywhere and double-click `qk80-app.exe`. **No Python installation required:** `uv.exe` is bundled inside `data/runtime/` and automatically fetches a portable Python 3.11+ runtime (latest stable, e.g. 3.14) and each plugin's dependencies into `./data/runtime/` on first plugin launch (internet required once; cached locally afterward).
+2. **Or build from source yourself** (requires Rust `cargo` and `uv` on `PATH` so `package_portable.ps1` can bundle `uv.exe`):
 ```powershell
-# Build & package portable Windows bundle (dist/qk80-live-portable-windows-x64.zip)
+# Build & package portable Windows bundle (dist/qk80-live-v<version>-windows-x64.zip)
 powershell -ExecutionPolicy Bypass -File scripts/package_portable.ps1
 
 # Launch native GUI + system tray (or pass --tray to start minimized)

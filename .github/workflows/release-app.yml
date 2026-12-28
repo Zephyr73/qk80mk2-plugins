@@ -29,8 +29,7 @@ jobs:
         env:
           EVENT_NAME: ${{ github.event_name }}
         run: |
-          uv python install 3.12
-          uv run --no-project python -c @'
+          uv run --no-project --python ">=3.11" python -c @'
           import os, subprocess, tomllib
           from pathlib import Path
 

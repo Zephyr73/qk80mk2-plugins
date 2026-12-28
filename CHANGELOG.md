@@ -15,6 +15,18 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
 
 ---
 
+## [v0.2.1] - 2026-12-27
+
+### Added
+- **Zero-prerequisite Windows portable bundle:** `scripts/package_portable.ps1` now bundles the official Astral `uv.exe` into `data/runtime/uv.exe` along with `THIRD_PARTY_LICENSES.txt` (MIT / Apache-2.0) — users no longer need to install Python or `uv` manually.
+- **Portable runtime isolation:** in portable mode, `qk80-core` points `UV_CACHE_DIR` (`data/runtime/uv-cache`) and `UV_PYTHON_INSTALL_DIR` (`data/runtime/python`) inside `./data/` so nothing is written outside the portable folder.
+
+### Changed
+- **First-run plugin startup UX:** cleared stale frames/standby text when starting or stopping plugins, showed `"STARTING PLUGIN..."` / standby status in the dashboard while `uv` sets up the environment on first launch, and increased `render_preview_rgb24` timeout to `120s`.
+- **CI & docs:** removed the hardcoded Python `3.12` pin in `.github/workflows/release-app.yml` (using `--python ">=3.11"` so `uv` picks the latest stable Python) and updated `README.md`, `PORTABLE_README.txt`, and `docs/APP_ARCHITECTURE.md`.
+
+---
+
 ## [v0.2.0] - 2026-12-27
 
 ### Added

@@ -441,12 +441,14 @@ impl App {
         self.registry_url = snap.registry_url;
         self.configured_port = snap.configured_port;
 
-        if let Some(rgb) = snap.new_rgb24 {
-            self.preview_handle = Some(iced_image::Handle::from_rgba(
-                LCD_WIDTH as u32,
-                LCD_HEIGHT as u32,
-                rgb24_to_rgba32(&rgb),
-            ));
+        if want_frame.is_some() && snap.frame_rev != self.preview_rev {
+            self.preview_handle = snap.new_rgb24.map(|rgb| {
+                iced_image::Handle::from_rgba(
+                    LCD_WIDTH as u32,
+                    LCD_HEIGHT as u32,
+                    rgb24_to_rgba32(&rgb),
+                )
+            });
             self.preview_rev = snap.frame_rev;
         }
         if let Some(logs) = snap.new_logs {
@@ -1031,16 +1033,32 @@ impl App {
                 .height(150)
                 .into()
         } else {
-            container(text("NO LIVE FRAME").size(11).color(TEXT_DIM))
-                .width(280)
-                .height(150)
-                .center_x(Length::Fixed(280.0))
-                .center_y(Length::Fixed(150.0))
-                .style(|_| container::Style {
-                    background: Some(Background::Color(BG_BLACK)),
-                    ..Default::default()
-                })
-                .into()
+            let placeholder: String = if self.status.paused {
+                "PAUSED".to_string()
+            } else if self.status.active_plugin.is_some() {
+                if let Some(st) = &self.status.standby_text {
+                    format!("STANDBY: {}", st.to_ascii_uppercase())
+                } else {
+                    "STARTING PLUGIN...\n(First run sets up Python env)".to_string()
+                }
+            } else {
+                "NO LIVE FRAME".to_string()
+            };
+            container(
+                text(placeholder)
+                    .size(11)
+                    .color(TEXT_DIM)
+                    .align_x(iced::alignment::Horizontal::Center),
+            )
+            .width(280)
+            .height(150)
+            .center_x(Length::Fixed(280.0))
+            .center_y(Length::Fixed(150.0))
+            .style(|_| container::Style {
+                background: Some(Background::Color(BG_BLACK)),
+                ..Default::default()
+            })
+            .into()
         };
 
         let active_label = self
@@ -1048,6 +1066,20 @@ impl App {
             .active_plugin
             .as_deref()
             .unwrap_or("None");
+
+        let hero_subtitle: String = if self.status.paused {
+            "Paused — screensaver clock".to_string()
+        } else if self.status.active_plugin.is_some() {
+            if self.preview_handle.is_some() {
+                "Streaming to SRAM (0 flash wear)".to_string()
+            } else if let Some(st) = &self.status.standby_text {
+                format!("Standby — {st}")
+            } else {
+                "Starting plugin (first run downloads Python & deps)...".to_string()
+            }
+        } else {
+            "Idle — activate a plugin below".to_string()
+        };
 
         let hero = container(
             row![
@@ -1065,15 +1097,9 @@ impl App {
                     text(format!("ACTIVE: {}", active_label.to_ascii_uppercase()))
                         .size(15)
                         .color(TEXT_MAIN),
-                    text(if self.status.paused {
-                        "Paused — screensaver clock"
-                    } else if self.status.active_plugin.is_some() {
-                        "Streaming to SRAM (0 flash wear)"
-                    } else {
-                        "Idle — activate a plugin below"
-                    })
-                    .size(12)
-                    .color(TEXT_DIM),
+                    text(hero_subtitle)
+                        .size(12)
+                        .color(TEXT_DIM),
                     Space::new().height(8),
                     row![
                         button(

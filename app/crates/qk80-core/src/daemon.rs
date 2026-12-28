@@ -646,6 +646,12 @@ fn worker_loop(
                     }
                     streaming_active = false;
                     standby_sent = true;
+                    if let Ok(mut st) = state.lock() {
+                        st.latest_rgb24 = None;
+                        st.frame_rev = st.frame_rev.wrapping_add(1);
+                        st.standby_text = None;
+                        st.bump_status();
+                    }
                 }
                 WorkerCommand::SetPaused(p) => {
                     paused = p;
@@ -765,6 +771,13 @@ fn worker_loop(
                                     streaming_active = false;
                                     if let Some(c) = &mut canvas {
                                         c.reset_cache();
+                                    }
+                                    if let Ok(mut st) = state.lock() {
+                                        st.latest_rgb24 = None;
+                                        st.frame_rev = st.frame_rev.wrapping_add(1);
+                                        st.standby_text = None;
+                                        st.last_error = None;
+                                        st.bump_status();
                                     }
                                     append_log(&state, format!("Started plugin '{}'", inst.id));
                                 }

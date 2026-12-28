@@ -186,6 +186,15 @@ impl PluginProcess {
                     c.arg("--with").arg(dep);
                 }
                 c.args(["python", "-u", "-m", "qk80_sdk.bridge"]);
+                if paths.is_portable {
+                    paths.ensure_dirs()?;
+                    if std::env::var_os("UV_CACHE_DIR").is_none() {
+                        c.env("UV_CACHE_DIR", paths.runtime_dir.join("uv-cache"));
+                    }
+                    if std::env::var_os("UV_PYTHON_INSTALL_DIR").is_none() {
+                        c.env("UV_PYTHON_INSTALL_DIR", paths.runtime_dir.join("python"));
+                    }
+                }
                 c
             }
         };
@@ -416,11 +425,11 @@ pub fn render_preview_rgb24(
         },
     )?;
 
-    let deadline = std::time::Instant::now() + std::time::Duration::from_secs(60);
+    let deadline = std::time::Instant::now() + std::time::Duration::from_secs(120);
     loop {
         let now = std::time::Instant::now();
         if now >= deadline {
-            anyhow::bail!("Plugin preview timed out after 60s");
+            anyhow::bail!("Plugin preview timed out after 120s");
         }
         match proc.recv_timeout(deadline - now) {
             Ok(PluginMessage::FrameRgb24(rgb)) => {
@@ -442,5 +451,62 @@ pub fn render_preview_rgb24(
             Ok(PluginMessage::Ready(_) | PluginMessage::Log { .. }) => continue,
             Err(_) => anyhow::bail!("Plugin preview timed out"),
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn resolve_prefers_bundled_uv_when_no_dev_repo() {
+        let tmp = std::env::temp_dir().join("qk80_bundled_uv_test");
+        let _ = std::fs::remove_dir_all(&tmp);
+        let runtime_dir = tmp.join("runtime");
+        std::fs::create_dir_all(&runtime_dir).unwrap();
+        let uv_name = if cfg!(windows) { "uv.exe" } else { "uv" };
+        let uv_path = runtime_dir.join(uv_name);
+        std::fs::write(&uv_path, b"stub").unwrap();
+
+        let paths = AppPaths {
+            exe_dir: tmp.clone(),
+            data_dir: tmp.clone(),
+            config_dir: tmp.join("config"),
+            plugin_config_dir: tmp.join("config").join("plugins"),
+            plugins_dir: tmp.join("plugins"),
+            cache_dir: tmp.join("cache"),
+            previews_cache_dir: tmp.join("cache").join("previews"),
+            runtime_dir: runtime_dir.clone(),
+            sdk_dir: runtime_dir.join("sdk"),
+            lock_file: tmp.join("daemon.lock"),
+            is_portable: true,
+            dev_repo_root: None,
+        };
+        let manifest: PluginManifest = serde_json::from_value(serde_json::json!({
+            "id": "demo",
+            "name": "Demo",
+            "version": "1.0.0",
+            "author": "test",
+            "description": "test",
+            "runtime": "python",
+            "entry": "main.py",
+            "dependencies": ["pillow>=10.0.0"]
+        }))
+        .unwrap();
+
+        match resolve_python_runtime(&paths, &manifest).unwrap() {
+            PythonRuntime::Uv {
+                uv_exe,
+                dependencies,
+            } => {
+                assert_eq!(uv_exe, uv_path);
+                assert_eq!(dependencies, vec!["pillow>=10.0.0".to_string()]);
+            }
+            PythonRuntime::Python(p) => {
+                panic!("Expected bundled uv, got system python: {}", p.display());
+            }
+        }
+
+        let _ = std::fs::remove_dir_all(&tmp);
     }
 }
