@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "qk80mk2-plugins"
-version = "0.2.1"
+version = "0.3.0"
 description = "Live display plugins, Python SDK, streaming host, and marketplace registry for QK80 MK2 'Live' custom firmware"
 readme = "README.md"
 license = {text = "MIT"}

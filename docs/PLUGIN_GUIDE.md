@@ -19,8 +19,8 @@ This guide covers building plugins in **Python** (with `qk80_sdk`) and implement
    ┌──────────────────────────────────────────┐       USB CDC (VID 0x514B, PID 0x4D02)
    │  Host Core (qk80-core / live/)           │       115200 8N1 nominal · 64 B packets
    │  • Activates ONE plugin at a time        │ ───────────────────────────────────────►
-   │  • Dirty-rect diff + strict LZO1X        │          0xE0 / 0xE1 / 0xE2 ("IAMT")
-   │  • 4 s heartbeats + op=0x02 disconnect   │
+   │  • Dirty-rect diff + strict LZO1X        │          0xC0 / 0xC1 ("IAMT", default)
+   │  • 3 s keyframes + 4 s heartbeats        │          0xE0 / 0xE1 / 0xE2 (legacy)
    └────────────────────▲─────────────────────┘
                         │ stdin JSON / stdout QK80 RGB24 frames
               ┌─────────┴──────────┐
@@ -55,8 +55,8 @@ This guide covers building plugins in **Python** (with `qk80_sdk`) and implement
 
 ### Python Streaming SDK (`live/`)
 Runtime dependencies: **`Pillow`** and **`pyserial`** only. Used by `runner.py` and available if you want to embed streaming inside a standalone Python tool:
-- `CDCTransport(port=None, *, ser=None, baud=115200, timeout=2.0)`
-- `LiveCanvas(transport, *, auto_disconnect=True, prefer_lzo=True, keyframe_interval_s=0.0, full_rect_threshold=0.35)` — dirty-rect diffing + large-rect full promotion (periodic keyframes are off by default / opt-in; firmware preserves `g_live_canvas` across Menu open/close)
+- `CDCTransport(port=None, *, ser=None, baud=115200, timeout=2.0, channel="c0")` — defaults to non-blocking `0xC0`/`0xC1` (firmware `v1.1.1-live.1.2.0+`); pass `channel="e0"` for legacy `0xE0`/`0xE1`
+- `LiveCanvas(transport, *, auto_disconnect=True, prefer_lzo=True, keyframe_interval_s=3.0, full_rect_threshold=0.35)` — dirty-rect diffing + large-rect full promotion + `3.0 s` periodic keyframes (automatically restores the full canvas when returning to `Live`)
 - `canvas.invalidate()` — clears cached frame state so the next `push()` sends a full `320×172` frame
 - `lzo1x_compress(data: bytes) -> bytes`
 - `crc16_ccitt_false(data: bytes) -> int`
@@ -94,7 +94,10 @@ Runtime dependencies: **`Pillow`** and **`pyserial`** only. Used by `runner.py` 
 - **Interface:** USB CDC-ACM serial port (wired USB only; close `cfg.qwertykeys.com` first)
 - **Line settings:** `115200` baud, `8N1`
 - **Packet size:** **64 bytes** fixed (zero-padded)
-- **Commands:**
+- **Commands (default non-blocking `0xC0`/`0xC1`, requires firmware `v1.1.1-live.1.2.0+`):**
+  - `0xC0`: `MATRIX_INFO` — `[0xC0, frames(u8), 0x80, 49, cols(u8), 0...]` (`frames in 1..127`, `cols in 1..255`, `padded_len = frames * cols * 147`). Never sets Master `v1.1.1` upload-lock `0x2000D4A5`, keeping keys, `Fn+`, theme switching, and the `7×7` matrix responsive. Read `resp`: abort if `resp[5] == 0xEE`, record `flow = (resp[6] != 0)` (`0` on stock Master `v1.1.1` USB CDC, which uses Bulk OUT backpressure with no per-packet `0xC1` echo).
+  - `0xC1`: `MATRIX_BUFFER` — `[0xC1, offset_be32(4), len(1), chunk[0..len-1], 0...]` (`len <= 58`), streaming `build_iamt_file()` zero-padded to `padded_len`. Verify echo only when `flow` is true.
+- **Commands (legacy fallback `0xE0`/`0xE1`/`0xE2`):**
   - `0xE0`: `TAB_FILE_SET_INFO` — `[0xE0, outer_hdr[0..19], 0...]`
   - `0xE1`: `TAB_FILE_SET_BUFFER` — `[0xE1, offset_be32(4), len(1), chunk[0..len-1], 0...]` (`len <= 56`)
   - `0xE2`: `TAB_FILE_SET_CANCEL` — `[0xE2, 0...]` (send on any error or abort)
@@ -114,7 +117,7 @@ Runtime dependencies: **`Pillow`** and **`pyserial`** only. Used by `runner.py` 
 | `16` | 2 | `hdr_u16` | `comp_len` (`0x01`), `pay_len` (`0x04`), else `0` | Forwarded into UART `0x50` `pkt[4..5]`. |
 | `18` | 2 | `reserved` | `0` | Must be `0`. |
 
-### 4.3 Critical Master `v1.1.1` Transfer Sequence
+### 4.3 Legacy `0xE0`/`0xE1` Transfer Sequence (Master `v1.1.1`)
 1. Send `0xE0` containing the 20-byte outer header.
 2. Read 64-byte response: abort if `resp[21] == 0xEE`; set `flow = (resp[22] != 0)`.
 3. **CRITICAL:** Send the **first `0xE1` packet** with **only the 20-byte outer header** (`offset = 0`, `len = 20`, `chunk = outer_hdr`). This ensures tiny 12-byte control packets (`op=0x02`/`0x03`) commit reliably.

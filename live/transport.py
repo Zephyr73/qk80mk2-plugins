@@ -7,18 +7,24 @@ import time
 from typing import Protocol
 
 from .protocol import (
+    C0_LIVE_FPS,
+    C0_LIVE_ROWS,
     CDC_BAUD,
     CDC_CHUNK,
     CDC_ERR_FLAG,
     CDC_FILE_BUFFER,
     CDC_FILE_CANCEL,
     CDC_FILE_INFO,
+    CDC_MATRIX_BUFFER,
+    CDC_MATRIX_CHUNK,
+    CDC_MATRIX_INFO,
     CDC_PACKET_SIZE,
     OUTER_H,
     OUTER_W,
     PRODUCT_ID,
     VENDOR_ID,
     build_iamt_file,
+    compute_c0_dims,
 )
 
 
@@ -70,7 +76,7 @@ class EmulatorTransport:
 
 
 class CDCTransport:
-    """USB CDC serial transport implementing Master v1.1.1's 0xE0/0xE1/0xE2 IAMT relay."""
+    """USB CDC serial transport supporting Master v1.1.1's non-blocking 0xC0/0xC1 and legacy 0xE0/0xE1 relays."""
 
     def __init__(
         self,
@@ -79,11 +85,15 @@ class CDCTransport:
         ser=None,
         baud: int = CDC_BAUD,
         timeout: float = 2.0,
+        channel: str = "c0",
     ) -> None:
+        if channel not in ("c0", "e0"):
+            raise ValueError(f"Unsupported CDC channel: {channel!r} (expected 'c0' or 'e0')")
         self.port_name = port
         self.ser = ser
         self.baud = baud
         self.timeout = timeout
+        self.channel = channel
         self._owns_serial = ser is None
         self.packets_sent = 0
         self.bytes_sent = 0
@@ -104,6 +114,16 @@ class CDCTransport:
                     f"QK80 MK2 serial port not found (VID/PID 0x{VENDOR_ID:04X}/0x{PRODUCT_ID:04X}). "
                     "Pass port='COMx'."
                 )
+        if "://" in self.port_name:
+            self.ser = serial.serial_for_url(
+                self.port_name,
+                baudrate=self.baud,
+                timeout=self.timeout,
+                write_timeout=self.timeout,
+            )
+            self._owns_serial = True
+            time.sleep(0.02)
+            return
         self.ser = serial.Serial(
             self.port_name,
             self.baud,
@@ -152,7 +172,38 @@ class CDCTransport:
     def _echo_ok(resp: bytes, cmd: int, args: bytes) -> bool:
         return resp[0] == cmd and resp[1 : 1 + len(args)] == args
 
+    def send_iamt_c0(self, inner: bytes, *, hdr_u16: int = 0) -> None:
+        """Stream an IAMT packet over Master v1.1.1's non-blocking 0xC0/0xC1 channel."""
+        if self.ser is None:
+            self.open()
+        data = build_iamt_file(inner, hdr_u16=hdr_u16, outer_w=OUTER_W, outer_h=OUTER_H)
+        frames, fps, rows, cols, padded_len = compute_c0_dims(len(data))
+        if fps != C0_LIVE_FPS or rows != C0_LIVE_ROWS:
+            raise AssertionError("Unexpected 0xC0 live framing constants")
+        padded = data.ljust(padded_len, b"\x00")
+
+        self._write(CDC_MATRIX_INFO, bytes([frames, fps, rows, cols]))
+        resp = self._read_response()
+        if resp[5] == CDC_ERR_FLAG:
+            raise RuntimeError("IAMT 0xC0 header rejected by keyboard (0xEE)")
+        flow = bool(resp[6])
+
+        for off in range(0, padded_len, CDC_MATRIX_CHUNK):
+            chunk = padded[off : off + CDC_MATRIX_CHUNK]
+            args = _be32(off) + bytes([len(chunk)]) + chunk
+            self._write(CDC_MATRIX_BUFFER, args)
+            if flow:
+                r = self._read_response()
+                if not self._echo_ok(r, CDC_MATRIX_BUFFER, args):
+                    raise RuntimeError(f"bad CDC echo on 0xC1 at offset {off}")
+
+        self.packets_sent += 1
+        self.bytes_sent += len(inner)
+
     def send_iamt(self, inner: bytes, *, hdr_u16: int = 0) -> None:
+        if self.channel == "c0":
+            self.send_iamt_c0(inner, hdr_u16=hdr_u16)
+            return
         if self.ser is None:
             self.open()
         data = build_iamt_file(inner, hdr_u16=hdr_u16, outer_w=OUTER_W, outer_h=OUTER_H)

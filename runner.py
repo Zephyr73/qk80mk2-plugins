@@ -51,6 +51,12 @@ def _build_parser() -> argparse.ArgumentParser:
     ap.add_argument("--at", type=float, default=0.8, help="Elapsed timestamp (s) used with --preview")
     ap.add_argument("--usb", action="store_true", help="Stream live over USB CDC to the keyboard")
     ap.add_argument("--port", type=str, default=None, help="Serial port (e.g. COM4); auto-detected if omitted")
+    ap.add_argument(
+        "--channel",
+        choices=("c0", "e0"),
+        default="c0",
+        help="USB CDC relay channel: 'c0' non-blocking (firmware v1.1.1-live.1.2.0+, default) or 'e0' legacy",
+    )
     ap.add_argument("--seconds", type=float, default=0.0, help="Run duration in seconds (0 = until Ctrl+C)")
     ap.add_argument("--fps", type=float, default=None, help="Override plugin default FPS")
     ap.add_argument("--smtc", action="store_true", help="Force Windows SMTC mode (music plugin)")
@@ -118,7 +124,7 @@ def _stream_plugin(plugin: LivePlugin, args: argparse.Namespace) -> None:
     last_hb_t = 0.0
 
     with plugin:
-        with CDCTransport(port=args.port) as transport:
+        with CDCTransport(port=args.port, channel=args.channel) as transport:
             print(
                 f"Connected on {transport.port_name}. Running plugin '{plugin.name}' "
                 f"at {fps:.1f} fps (Ctrl+C to stop).",

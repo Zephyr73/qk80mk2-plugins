@@ -17,6 +17,7 @@ from .protocol import (
     OUTER_W,
     build_iamt_file,
     build_inner_packet,
+    compute_c0_dims,
     crc16_ccitt_false,
     image_to_rgb565_le,
 )
@@ -42,6 +43,7 @@ __all__ = [
     "StreamStats",
     "build_iamt_file",
     "build_inner_packet",
+    "compute_c0_dims",
     "crc16_ccitt_false",
     "image_to_rgb565_le",
     "lzo1x_compress",

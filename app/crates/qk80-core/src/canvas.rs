@@ -131,7 +131,7 @@ impl<T: LiveTransport> LiveCanvas<T> {
         Self {
             transport,
             prefer_lzo: true,
-            keyframe_interval: None,
+            keyframe_interval: Some(Duration::from_secs(3)),
             full_rect_threshold: 0.35,
             stats: StreamStats::default(),
             prev_fb: None,

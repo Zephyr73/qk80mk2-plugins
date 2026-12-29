@@ -29,7 +29,36 @@ pub const CDC_CHUNK: usize = 56;
 pub const CDC_FILE_INFO: u8 = 0xE0;
 pub const CDC_FILE_BUFFER: u8 = 0xE1;
 pub const CDC_FILE_CANCEL: u8 = 0xE2;
+pub const CDC_MATRIX_INFO: u8 = 0xC0;
+pub const CDC_MATRIX_BUFFER: u8 = 0xC1;
+pub const CDC_MATRIX_CHUNK: usize = 58;
 pub const CDC_ERR_FLAG: u8 = 0xEE;
+
+/// Non-blocking 0xC0/0xC1 (UART 0x57/0x58/0x59) framing constants for IAMT.
+/// Master v1.1.1 computes smulbb(frames, rows) * u8(cols) * 3, flushing in 147-byte blocks.
+pub const C0_LIVE_ROWS: u8 = 49;
+pub const C0_LIVE_FPS: u8 = 0x80;
+pub const C0_BLOCK_BYTES: usize = 147;
+
+/// Return `(frames, fps, rows, cols, padded_len)` for non-blocking `0xC0`/`0xC1` IAMT transfer.
+pub fn compute_c0_dims(total_len: usize) -> Result<(u8, u8, u8, u8, usize), &'static str> {
+    if total_len == 0 {
+        return Err("Invalid IAMT payload length: 0");
+    }
+    let blocks = total_len.div_ceil(C0_BLOCK_BYTES);
+    let (frames, cols) = if blocks <= 255 {
+        (1usize, blocks)
+    } else {
+        let f = blocks.div_ceil(255);
+        let c = blocks.div_ceil(f);
+        (f, c)
+    };
+    if !(1..=127).contains(&frames) || !(1..=255).contains(&cols) {
+        return Err("IAMT size exceeds 0xC0 dimensions");
+    }
+    let padded_len = frames * cols * C0_BLOCK_BYTES;
+    Ok((frames as u8, C0_LIVE_FPS, C0_LIVE_ROWS, cols as u8, padded_len))
+}
 
 const CRC16_TABLE: [u16; 256] = {
     let mut table = [0u16; 256];
@@ -173,5 +202,26 @@ mod tests {
         assert_eq!(&out[0..2], &[0x00, 0xF8]);
         assert_eq!(&out[2..4], &[0xE0, 0x07]);
         assert_eq!(&out[4..6], &[0x1F, 0x00]);
+    }
+
+    #[test]
+    fn c0_dims_bounds_and_alignment() {
+        let (f1, fps1, rows1, cols1, pad1) = compute_c0_dims(32).unwrap();
+        assert_eq!((f1, fps1, rows1, cols1, pad1), (1, 0x80, 49, 1, 147));
+
+        let (f2, fps2, rows2, cols2, pad2) = compute_c0_dims(5000).unwrap();
+        assert_eq!((f2, fps2, rows2), (1, 0x80, 49));
+        assert!(pad2 >= 5000 && pad2 % C0_BLOCK_BYTES == 0);
+        assert_eq!(pad2, (f2 as usize) * (cols2 as usize) * C0_BLOCK_BYTES);
+
+        let max_valid = 20 + LIVE_STAGING_SIZE;
+        let (f3, fps3, rows3, cols3, pad3) = compute_c0_dims(max_valid).unwrap();
+        assert_eq!((fps3, rows3), (0x80, 49));
+        assert!((1..=127).contains(&f3) && (1..=255).contains(&cols3));
+        assert!(pad3 >= max_valid && pad3 % C0_BLOCK_BYTES == 0);
+        assert_eq!(pad3, (f3 as usize) * (cols3 as usize) * C0_BLOCK_BYTES);
+
+        assert!(compute_c0_dims(0).is_err());
+        assert!(compute_c0_dims(128 * 255 * C0_BLOCK_BYTES).is_err());
     }
 }

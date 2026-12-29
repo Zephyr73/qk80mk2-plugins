@@ -32,13 +32,16 @@ Machine-actionable specification for AI coding agents building, modifying, or de
 - Keep static background regions pixel-identical between frames for tiny dirty-rect updates.
 
 ## 4. Non-Negotiable `IAMT` Wire Protocol Invariants (Python `live/` & Rust `qk80-core`)
-- USB CDC: `VID 0x514B`, `PID 0x4D02`, `115200 8N1`, fixed **64-byte zero-padded** packets (`0xE0` info, `0xE1` buffer, `0xE2` cancel).
-- Outer 20-byte header (`<4sHHIHHHH`, LE): `magic=b"IAMT"`, `version=20`, `hdr_size=20`, `total_size=20+len(inner)`, `outer_w=320`, `outer_h=173` (**NEVER `0`**), `hdr_u16`, `reserved=0`.
-- **CRITICAL Master `v1.1.1` quirk:** first `0xE1` packet MUST contain **ONLY the 20-byte outer header** (`offset=0, len=20`), followed by `inner` starting at `offset=20` in `<= 56`-byte chunks (`offset` encoded BE32). Verify echo when `resp[22] != 0`. Send `0xE2` on error.
+- USB CDC: `VID 0x514B`, `PID 0x4D02`, `115200 8N1`, fixed **64-byte zero-padded** packets.
+- **Default non-blocking channel (`0xC0`/`0xC1`, requires firmware `v1.1.1-live.1.2.0+`):**
+  - `0xC0` header: `[0xC0, frames(u8), 0x80, 49, cols(u8), 0...]` (`frames in 1..127`, `cols in 1..255`, `padded_len = frames * cols * 147`). Never sets Master `v1.1.1` upload-lock flag `0x2000D4A5`, so keys, `Fn+` shortcuts, theme switching, and the `7×7` dot matrix stay responsive during streaming.
+  - Abort if `resp[5] == 0xEE`; read `flow = (resp[6] != 0)`. On stock Master `v1.1.1` USB CDC, `resp[6]` is **`0`** (Bulk OUT hardware NAK backpressure, no per-packet `0xC1` echo); virtual TCP/COM bridges may set `resp[6] = 1`. Only read/verify `0xC1` echoes when `flow` is true.
+  - `0xC1` chunks: `[0xC1, offset_be32(4), len(1), chunk[0..len-1], 0...]` (`len <= 58`), streaming the exact `build_iamt_file()` bytes zero-padded to `padded_len`.
+- **Legacy fallback channel (`0xE0`/`0xE1`/`0xE2`):** outer 20-byte header (`<4sHHIHHHH`, LE): `magic=b"IAMT"`, `version=20`, `hdr_size=20`, `total_size=20+len(inner)`, `outer_w=320`, `outer_h=173` (**NEVER `0`**), `hdr_u16`, `reserved=0`. **CRITICAL Master `v1.1.1` quirk:** first `0xE1` packet MUST contain **ONLY the 20-byte outer header** (`offset=0, len=20`), followed by `inner` starting at `offset=20` in `<= 56`-byte chunks (`offset` BE32). Verify echo when `resp[22] != 0`. Send `0xE2` on error.
 - Inner 12-byte header (`<HHHHBBH`, LE): `x, y, w, h, op, seq, crc16` (CRC-16/CCITT-FALSE, poly `0x1021`, init `0xFFFF`, `"123456789" -> 0x29B1`).
 - Opcodes: `0x00` raw RGB565 LE, `0x01` strict LZO1X (exact `0x11 0x00 0x00` EOF), `0x02` disconnect, `0x03` heartbeat, `0x04` standby config.
 - Partial `op=0x01` rects (`w < 320`): enforce `align4(12 + len(comp)) + (w * h * 2) <= 114,688`.
-- Host lifecycle: send `op=0x03` heartbeat every `~4 s` when unchanged; **always** send `op=0x02` disconnect on exit.
+- Host lifecycle: send periodic full keyframes every **`3.0 s`** (`keyframe_interval_s=3.0` / `Some(Duration::from_secs(3))`) so switching back to `Live` restores the full canvas automatically; send `op=0x03` heartbeat every `~4 s` when unchanged; **always** send `op=0x02` disconnect on exit.
 
 ## 5. Host ↔ Plugin Bridge (`qk80_sdk.bridge`)
 - Capture `sys.stdout.buffer` (`O_BINARY` on Windows) and redirect `sys.stdout = sys.stderr` **before** importing plugin code.

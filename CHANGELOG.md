@@ -15,6 +15,24 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
 
 ---
 
+## [v0.3.0] - 2026-12-29
+
+### Added
+- **Non-blocking `0xC0`/`0xC1` `IAMT` transport (default, requires firmware `v1.1.1-live.1.2.0+`):** added `compute_c0_dims()` and `send_iamt_c0()` / `send_iamt_c0_over_io()` in both Python (`live/`) and Rust (`qk80-core`), streaming over Master `v1.1.1`'s matrix relay (`rows=49, fps=0x80`, 147-byte aligned blocks) so keys, `Fn+` shortcuts, theme switching, and the `7×7` dot matrix stay responsive during active streaming.
+- **Channel selection & URL transport:** added `CdcChannel::{C0, E0}` (`CdcTransport::open_with_channel`) in Rust, `CDCTransport(..., channel="c0"|"e0")` + `serial.serial_for_url(...)` support in Python, and `--channel {c0,e0}` in `runner.py`.
+
+### Changed
+- **Default periodic full keyframes (`3.0 s`):** enabled `keyframe_interval: Some(Duration::from_secs(3))` in Rust `qk80-core` (`canvas.rs`) and `keyframe_interval_s=3.0` in Python `live/canvas.py` so switching away and back to the `Live` theme automatically restores the full `320×172` canvas without waiting for the next track/content change.
+- Updated `AGENTS.md` and `docs/PLUGIN_GUIDE.md` to document non-blocking `0xC0`/`0xC1` (default) alongside legacy `0xE0`/`0xE1` fallback and the `3.0 s` keyframe interval.
+
+### Fixed
+- **Real-hardware `0xC0` flow-control handling:** checks `flow = (resp[6] != 0)` before reading/verifying `0xC1` echoes, matching stock Master `v1.1.1` USB CDC behavior (`resp[6] == 0`, Bulk OUT NAK backpressure) while remaining compatible with virtual TCP/COM bridges (`resp[6] == 1`).
+
+### Verification
+- `pytest -v`, `scripts/build_registry.py --check`, `scripts/bump_version.py --release-notes`, and `cargo test --manifest-path app/Cargo.toml --workspace`.
+
+---
+
 ## [v0.2.1] - 2026-12-27
 
 ### Added

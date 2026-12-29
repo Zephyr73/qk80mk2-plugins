@@ -41,7 +41,7 @@ from qk80_sdk.config import (  # noqa: E402
 
 
 class FakeMasterSerial:
-    """Minimal in-memory Master v1.1.1 CDC stub that captures 0xE0/0xE1/0xE2 packets."""
+    """Minimal in-memory Master v1.1.1 CDC stub that captures 0xC0/0xC1 and 0xE0/0xE1/0xE2 packets."""
 
     def __init__(self, *, flow: bool = True) -> None:
         self.flow = flow
@@ -50,6 +50,8 @@ class FakeMasterSerial:
         self._resp_queue: list[bytes] = []
         self.transfers: list[dict] = []
         self._current: dict | None = None
+        self.c0_transfers: list[dict] = []
+        self._current_c0: dict | None = None
         self.cancels = 0
 
     def write(self, data: bytes) -> int:
@@ -82,6 +84,35 @@ class FakeMasterSerial:
         elif cmd == 0xE2:
             self.cancels += 1
             self._current = None
+        elif cmd == 0xC0:
+            frames, fps, rows, cols = data[1], data[2], data[3], data[4]
+            total = frames * rows * cols * 3
+            self._current_c0 = {
+                "dims": (frames, fps, rows, cols),
+                "total": total,
+                "c1_packets": [],
+                "buf": bytearray(),
+            }
+            resp = bytearray(64)
+            resp[0] = 0xC0
+            resp[5] = 0
+            resp[6] = 1 if self.flow else 0
+            self._resp_queue.append(bytes(resp))
+        elif cmd == 0xC1:
+            assert self._current_c0 is not None
+            off = struct.unpack_from(">I", data, 1)[0]
+            ln = data[5]
+            chunk = data[6 : 6 + ln]
+            self._current_c0["c1_packets"].append((off, ln, chunk))
+            if off == len(self._current_c0["buf"]):
+                self._current_c0["buf"].extend(chunk)
+            if len(self._current_c0["buf"]) >= self._current_c0["total"]:
+                self.c0_transfers.append(self._current_c0)
+                self._current_c0 = None
+            if self.flow:
+                resp = bytearray(64)
+                resp[: 6 + ln] = data[: 6 + ln]
+                self._resp_queue.append(bytes(resp))
         else:
             raise AssertionError(f"Unexpected CDC cmd 0x{cmd:02X}")
         return len(data)
@@ -441,7 +472,7 @@ def test_cdc_iamt_framing_and_live_canvas_lifecycle() -> None:
     frame0 = plugin.render(0.2)
     assert frame0 is not None
 
-    with CDCTransport(ser=fake) as transport:
+    with CDCTransport(ser=fake, channel="e0") as transport:
         with LiveCanvas(transport) as canvas:
             canvas.set_standby("Testing", timeout_s=12)
             first = canvas.push(frame0)
@@ -469,6 +500,53 @@ def test_cdc_iamt_framing_and_live_canvas_lifecycle() -> None:
         assert off0 == 0 and len0 == 20 and chunk0 == xfer["hdr"]
 
         inner = bytes(xfer["buf"][20:])
+        _x, _y, _w, _h, op, _seq, crc_rx = struct.unpack_from("<HHHHBBH", inner, 0)
+        assert op == expected_op
+        crc_calc = crc16_ccitt_false(inner[:10] + inner[12:])
+        assert crc_rx == crc_calc
+
+
+@pytest.mark.parametrize("flow", [False, True])
+def test_cdc_c0_nonblocking_framing_flow_off_and_on(flow: bool) -> None:
+    fake = FakeMasterSerial(flow=flow)
+    plugin = create_plugin("hello")
+    frame0 = plugin.render(0.2)
+    assert frame0 is not None
+
+    with CDCTransport(ser=fake) as transport:
+        assert transport.channel == "c0"
+        with LiveCanvas(transport) as canvas:
+            assert canvas.keyframe_interval_s == 3.0
+            canvas.set_standby("C0 test", timeout_s=12)
+            first = canvas.push(frame0)
+            dup = canvas.push(frame0)
+            canvas.heartbeat()
+
+    assert first is not None
+    assert dup is None
+    assert fake.cancels == 0
+    assert not fake._resp_queue
+    assert len(fake.c0_transfers) == 4
+    expected_ops = [OP_STANDBY_CFG, OP_LZO1X, OP_HEARTBEAT, OP_DISCONNECT]
+    for xfer, expected_op in zip(fake.c0_transfers, expected_ops, strict=True):
+        frames, fps, rows, cols = xfer["dims"]
+        assert 1 <= frames <= 127
+        assert fps == 0x80
+        assert rows == 49
+        assert 1 <= cols <= 255
+        assert len(xfer["buf"]) == frames * cols * 147
+        assert len(xfer["buf"]) % 147 == 0
+
+        magic, ver, hdr_sz, total, ow, oh, _hdr_u16, resv = struct.unpack_from("<4sHHIHHHH", xfer["buf"], 0)
+        assert magic == b"IAMT"
+        assert ver == 20
+        assert hdr_sz == 20
+        assert ow == OUTER_W == 320
+        assert oh == OUTER_H == 173
+        assert resv == 0
+        assert total <= len(xfer["buf"])
+
+        inner = bytes(xfer["buf"][20:total])
         _x, _y, _w, _h, op, _seq, crc_rx = struct.unpack_from("<HHHHBBH", inner, 0)
         assert op == expected_op
         crc_calc = crc16_ccitt_false(inner[:10] + inner[12:])

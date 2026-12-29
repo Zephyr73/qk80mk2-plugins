@@ -34,7 +34,32 @@ CDC_CHUNK = 56
 CDC_FILE_INFO = 0xE0
 CDC_FILE_BUFFER = 0xE1
 CDC_FILE_CANCEL = 0xE2
+CDC_MATRIX_INFO = 0xC0
+CDC_MATRIX_BUFFER = 0xC1
+CDC_MATRIX_CHUNK = 58
 CDC_ERR_FLAG = 0xEE
+
+# Non-blocking 0xC0/0xC1 (UART 0x57/0x58/0x59) framing constants for IAMT.
+# Master v1.1.1 computes smulbb(frames, rows) * u8(cols) * 3, flushing in 147-byte blocks.
+C0_LIVE_ROWS = 49
+C0_LIVE_FPS = 0x80
+C0_BLOCK_BYTES = 147
+
+
+def compute_c0_dims(total_len: int) -> tuple[int, int, int, int, int]:
+    """Return (frames, fps, rows, cols, padded_len) for non-blocking 0xC0/0xC1 IAMT transfer."""
+    if total_len <= 0:
+        raise ValueError(f"Invalid IAMT payload length: {total_len}")
+    blocks = (total_len + C0_BLOCK_BYTES - 1) // C0_BLOCK_BYTES
+    if blocks <= 255:
+        frames, cols = 1, blocks
+    else:
+        frames = (blocks + 254) // 255
+        cols = (blocks + frames - 1) // frames
+    if not (1 <= frames <= 127) or not (1 <= cols <= 255):
+        raise ValueError(f"IAMT size {total_len} B exceeds 0xC0 dimensions (frames={frames}, cols={cols})")
+    padded_len = frames * cols * C0_BLOCK_BYTES
+    return frames, C0_LIVE_FPS, C0_LIVE_ROWS, cols, padded_len
 
 
 def _build_crc16_table() -> tuple[int, ...]:
